@@ -82,9 +82,9 @@ Use **`displayUrl`** (if non-empty) or `accessUrl` as the file value in the task
 
 ### Multiple reference images for MiniMax-H3
 
-Select the REF2VIDEO tool returned by the list. Upload each reference in the exact order the user specified. Give each upload a unique filename (for example a UUID plus its original extension) so two files named image.png keep their own object. Keep the MIME type of each file. Supply **one ARRAY input** containing the ordered objects. For the person-and-scene example, set element 0 to the person and element 1 to the scene. In the prompt, use <Picture 1> for the person and <Picture 2> for the setting. Use the input positions returned by the tool list.
+Select the REF2VIDEO tool returned by the list. Run `python3 scripts/prepare_references.py PERSON_PATH SCENE_PATH` with paths in the exact order the user specified. It uploads each image under a unique object name and returns the ordered ARRAY value. Keep the MIME type of each file. Supply **one ARRAY input** containing the ordered objects. For the person-and-scene example, set element 0 to the person and element 1 to the scene. In the prompt, use <Picture 1> for the person and <Picture 2> for the setting. Use the input positions returned by the tool list.
 
-Run `python3 scripts/quote_task.py TOOL INPUTS_JSON`. Present the returned credits. After approval of that amount, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with exactly the same inputs. If the quote changes, show the new amount before submitting. If creation times out, recover the task history before trying again. Poll the original task ID; a polling timeout means the task may still be running.
+Run `python3 scripts/quote_task.py TOOL INPUTS_JSON`. Present the returned credits. After approval of that amount, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with exactly the same inputs. For the 4-second 480p preset, tell the user the video engine rounds to its supported frame count (107 frames, about 4.46 seconds at 24 fps). If the quote changes, show the new amount before submitting. If creation times out, recover the task history before trying again. Poll the original task ID; a polling timeout means the task may still be running.
 
 ## Step 4: Create a Generation Task
 
