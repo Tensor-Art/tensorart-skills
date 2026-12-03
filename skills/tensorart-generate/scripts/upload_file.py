@@ -35,6 +35,11 @@ if resp.get("code") != "0":
     sys.exit(1)
 
 upload_url = resp["data"]["uploadUrl"]
+# 上海开发环境有时返回 HTTP 的同主机签名地址，只经 HTTPS 上传。
+if upload_url.startswith("http://"):
+    upload_url = "https://" + upload_url[len("http://"):]
+if not upload_url.startswith("https://"):
+    sys.exit("上传地址必须使用 HTTPS")
 display_url = resp["data"].get("displayUrl", "")
 access_url = resp["data"].get("accessUrl", "")
 
