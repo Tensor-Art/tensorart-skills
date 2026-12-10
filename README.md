@@ -10,7 +10,7 @@ Official AI Agent Skills for [TensorArt](https://tensor.art) / [吐司 (Tusi)](h
 
 - **Works with any `SKILL.md`-compatible agent:** Claude Code, Codex, Cursor, Windsurf, Gemini CLI, and custom agent harnesses.
 - **Zero external Python dependencies:** Standard library only (`Python 3.8+`). Optional `ffprobe` / `ffmpeg` enables local duration checks and media trimming before upload.
-- **Automatic dual-site routing:** Automatically selects the matching TensorArt Global or Tusi China API endpoint and object storage from your Access Key prefix.
+- **Automatic dual-site routing:** Automatically selects the matching TensorArt Global or Tusi China API endpoint from your Access Key prefix.
 
 ## Available Skills
 
@@ -65,10 +65,10 @@ chmod 600 ~/.tensor_access_key
 
 Scripts inspect the key prefix in `~/.tensor_access_key` and route API calls and media uploads automatically:
 
-| Key Prefix | Site | API Base URL | Media Upload Storage |
-|------------|------|--------------|----------------------|
-| `ak_tensor_` | TensorArt (Global) | `https://openapi.tensor.art/openworks/v1` | Cloudflare R2 |
-| `ak_tusi_` | 吐司 / Tusi (China) | `https://openapi.tusiart.cn/openworks/v1` | Aliyun OSS |
+| Key Prefix | Site | API Base URL |
+|------------|------|--------------|
+| `ak_tensor_` | TensorArt (Global) | `https://openapi.tensor.art/openworks/v1` |
+| `ak_tusi_` | 吐司 / Tusi (China) | `https://openapi.tusiart.cn/openworks/v1` |
 
 ## Quick Start
 
@@ -88,7 +88,7 @@ Once installed, prompt your AI Agent in plain language:
 The agent follows a 5-step pipeline:
 
 1. **Discover tools (`list_tools.py`)** — Fetch live tool definitions, input schemas, and estimated compute costs, then recommend matching options.
-2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules, and optional local durations (`ffprobe`), then upload to Cloudflare R2 or Aliyun OSS.
+2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules, and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
 3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools.** Call read-only `task/quote` first to inspect exact credits, effective resolution/steps, `17n+5` rounded frame length, reference video billed duration, and resolved LoRAs; only submit after explicit user confirmation using the exact same inputs and `confirmation` token.
 4. **Submit & poll status (`create_task.py` → `query_task.py --poll`)** — Track progress (`WAITING` → `PROCESSING` → `FINISH`). For `1080p` or long videos, use an extended polling window (`--max-attempts 150 --interval 5`); if polling times out (exit code `2`), keep polling the original `taskId` rather than resubmitting.
 5. **Download results (`download_result.py`)** — Save finished images or MP4 videos locally and report actual credits spent.
@@ -106,7 +106,7 @@ tensorart-skills/
 │       └── scripts/
 │           ├── _api.py                  # Access Key loading, dual-site routing, HTTP helper
 │           ├── list_tools.py            # Fetch live available tools and schemas
-│           ├── upload_file.py           # Upload a local file to Cloudflare R2 or Aliyun OSS
+│           ├── upload_file.py           # Upload a local file to platform storage
 │           ├── prepare_references.py    # Validate & upload H3 reference media or start/end frames
 │           ├── quote_task.py            # Query read-only credit quote & confirmation token
 │           ├── create_task.py           # Submit a generation task (with optional --confirmed-quote)
@@ -127,7 +127,7 @@ tensorart-skills/
 # 1. List all available tools
 python3 skills/tensorart-generate/scripts/list_tools.py
 
-# 2. Upload a single local file (routes to Cloudflare R2 or Aliyun OSS automatically)
+# 2. Upload a single local file to platform storage
 python3 skills/tensorart-generate/scripts/upload_file.py /path/to/image.png
 
 # 3a. Prepare ordered multimodal references for reference2video_minimax_h3

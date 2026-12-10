@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""上传本地文件到站点对应的对象存储（OSS / Cloudflare R2）。
+"""上传本地文件到站点对应的平台存储。
 用法: python3 upload_file.py <本地文件路径> [文件名]
 输出: JSON {"displayUrl": "...", "accessUrl": "..."}
 """
