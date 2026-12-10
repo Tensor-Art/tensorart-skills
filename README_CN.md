@@ -10,7 +10,7 @@
 
 - **多 Agent 通用：** 适用于 Claude Code、Codex、Cursor、Windsurf、Gemini CLI 以及所有兼容 `SKILL.md` 规范的 AI Agent。
 - **零外部 Python 依赖：** 仅依赖 Python 标准库（要求 `Python 3.8+`）；若本机安装了 `ffprobe` / `ffmpeg`，可在上传前自动检查音视频时长或按需裁剪。
-- **双站自动路由：** 根据 Access Key 前缀自动匹配国际站（TensorArt + Cloudflare R2）或国内站（吐司 + 阿里云 OSS），无需手动切换域名。
+- **双站自动路由：** 根据 Access Key 前缀自动匹配国际站（TensorArt）或国内站（吐司），无需手动切换域名。
 
 ## 已提供技能
 
@@ -63,12 +63,12 @@ chmod 600 ~/.tensor_access_key
 
 ### 双站自动路由
 
-脚本会读取 `~/.tensor_access_key` 的前缀，自动决定接口地址与素材上传目标：
+脚本会读取 `~/.tensor_access_key` 的前缀，自动切换对应站点的接口与上传路由：
 
-| Key 前缀 | 对应站点 | OpenAPI 地址 | 素材上传存储 |
-|----------|----------|--------------|--------------|
-| `ak_tensor_` | TensorArt（国际站） | `https://openapi.tensor.art/openworks/v1` | Cloudflare R2 |
-| `ak_tusi_` | 吐司 / Tusi（国内站） | `https://openapi.tusiart.cn/openworks/v1` | 阿里云 OSS |
+| Key 前缀 | 对应站点 | OpenAPI 地址 |
+|----------|----------|--------------|
+| `ak_tensor_` | TensorArt（国际站） | `https://openapi.tensor.art/openworks/v1` |
+| `ak_tusi_` | 吐司 / Tusi（国内站） | `https://openapi.tusiart.cn/openworks/v1` |
 
 ## 快速上手示例
 
@@ -88,7 +88,7 @@ chmod 600 ~/.tensor_access_key
 Agent 按以下 5 个步骤协作完成一次生成：
 
 1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
-2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合以及本地时长（存在 `ffprobe` 时），随后直传至 Cloudflare R2 或阿里云 OSS。
+2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
 3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **所有 3 个 MiniMax-H3 视频工具强制执行。** 先调用只读 `task/quote` 获取精确积分、生效清晰度与步数、`17n+5` 帧网格补齐/取整后的实际成片时长、参考视频计费时长及已解析的 LoRA 信息；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
 5. **下载结果（`download_result.py`）** — 将生成的图片或 MP4 视频保存到本地并展示实际扣费明细。
@@ -106,7 +106,7 @@ tensorart-skills/
 │       └── scripts/
 │           ├── _api.py                  # Access Key 读取、双站自动路由与 HTTP 请求封装
 │           ├── list_tools.py            # 获取线上可用工具与参数定义
-│           ├── upload_file.py           # 上传单个本地文件至 Cloudflare R2 或阿里云 OSS
+│           ├── upload_file.py           # 上传单个本地文件至平台存储
 │           ├── prepare_references.py    # 校验并上传 H3 参考素材（图/视/音）或首尾帧图片
 │           ├── quote_task.py            # 调用只读询价接口获取积分明细与确认标识
 │           ├── create_task.py           # 提交生成任务（支持 --confirmed-quote）
@@ -127,7 +127,7 @@ tensorart-skills/
 # 1. 查询线上全部可用工具
 python3 skills/tensorart-generate/scripts/list_tools.py
 
-# 2. 上传单个本地文件（按 Key 前缀自动路由至 Cloudflare R2 或阿里云 OSS）
+# 2. 上传单个本地文件至平台存储
 python3 skills/tensorart-generate/scripts/upload_file.py /path/to/image.png
 
 # 3a. 为 reference2video_minimax_h3 按序校验并上传多模态参考素材

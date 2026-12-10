@@ -74,7 +74,7 @@ Then upload the downloaded file as a local file (see 3.2).
 cd ~/.claude/skills/tensorart-generate && python3 scripts/upload_file.py /path/to/local/file.png
 ```
 
-The script automatically fetches an upload URL and PUTs the file to Cloudflare.
+The script automatically fetches a presigned upload URL and PUTs the file to platform storage.
 
 Output JSON: `{"displayUrl": "...", "accessUrl": "..."}`
 
