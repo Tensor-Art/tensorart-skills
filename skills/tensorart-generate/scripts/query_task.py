@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """查询 TensorArt 任务状态
-用法: python3 query_task.py <taskId> [--poll]
-  --poll  轮询模式，3秒间隔，最多60次，状态输出到stderr，结果JSON输出到stdout
-  无参数  单次查询，结果JSON输出到stdout
+用法: python3 query_task.py <taskId> [--poll] [--max-attempts 60] [--interval 3]
+  --poll          轮询模式，状态输出到 stderr，结果 JSON 输出到 stdout
+  --max-attempts  最大轮询次数（默认 60；1080p/长视频可增大如 150）
+  --interval      轮询间隔秒数（默认 3；长视频可用 5）
 """
 
+from __future__ import annotations
+
+import argparse
 import json
 import os
 import sys
@@ -15,34 +19,55 @@ from _api import api_post
 
 TERMINAL = {"FINISH", "EXCEPTION", "CANCELED"}
 
-if len(sys.argv) < 2:
-    print("用法: python3 query_task.py <taskId> [--poll]", file=sys.stderr)
-    sys.exit(1)
 
-task_id = sys.argv[1]
-poll = "--poll" in sys.argv
+def query_once(task_id: str, post_fn=api_post) -> dict:
+    resp = post_fn("task/query", {"taskIds": [task_id]})
+    if str(resp.get("code")) != "0":
+        raise RuntimeError(f"查询失败: {json.dumps(resp, ensure_ascii=False)}")
+    tasks = (resp.get("data") or {}).get("tasks") or []
+    if not tasks:
+        raise RuntimeError(f"未查到任务 {task_id}")
+    return tasks[0]
 
-def query_once():
-    resp = api_post("task/query", {"taskIds": [task_id]})
-    if resp.get("code") != "0":
-        print(f"查询失败: {json.dumps(resp, ensure_ascii=False)}", file=sys.stderr)
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="查询 TensorArt 任务状态")
+    parser.add_argument("task_id", help="任务 ID")
+    parser.add_argument("--poll", action="store_true", help="开启轮询直至终态")
+    parser.add_argument("--max-attempts", type=int, default=60, help="最大轮询次数（默认 60）")
+    parser.add_argument("--interval", type=float, default=3.0, help="轮询间隔秒数（默认 3）")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    if args.max_attempts < 1 or args.interval <= 0:
+        sys.exit("--max-attempts 须 >= 1 且 --interval 须 > 0")
+
+    try:
+        if not args.poll:
+            task = query_once(args.task_id)
+            print(json.dumps(task, ensure_ascii=False))
+            sys.exit(0)
+
+        task: dict = {}
+        for i in range(1, args.max_attempts + 1):
+            task = query_once(args.task_id)
+            status = task.get("status", "UNKNOWN")
+            print(f"轮询 #{i}: {status}", file=sys.stderr)
+            if status in TERMINAL:
+                print(json.dumps(task, ensure_ascii=False))
+                sys.exit(0 if status == "FINISH" else 1)
+            if i < args.max_attempts:
+                time.sleep(args.interval)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
-    return resp["data"]["tasks"][0]
 
-if not poll:
-    task = query_once()
+    print("超时: 任务仍在处理中，请继续使用原 taskId 查询", file=sys.stderr)
     print(json.dumps(task, ensure_ascii=False))
-    sys.exit(0)
+    sys.exit(2)
 
-for i in range(1, 61):
-    task = query_once()
-    status = task.get("status", "UNKNOWN")
-    print(f"轮询 #{i}: {status}", file=sys.stderr)
-    if status in TERMINAL:
-        print(json.dumps(task, ensure_ascii=False))
-        sys.exit(0 if status == "FINISH" else 1)
-    time.sleep(3)
 
-print("超时: 任务仍在处理中", file=sys.stderr)
-print(json.dumps(task, ensure_ascii=False))
-sys.exit(2)
+if __name__ == "__main__":
+    main()

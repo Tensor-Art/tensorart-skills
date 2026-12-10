@@ -1,0 +1,163 @@
+"""MiniMax-H3 Skill 脚本离线单元测试（兼容 Python 3.9+，不发起真实网络请求）。"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "skills" / "tensorart-generate" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import prepare_references  # noqa: E402
+import query_task  # noqa: E402
+import quote_task  # noqa: E402
+import upload_file  # noqa: E402
+
+
+def _write_bytes(directory: Path, name: str, data: bytes) -> Path:
+    path = directory / name
+    path.write_bytes(data)
+    return path
+
+
+class TestUploadMimeTable(unittest.TestCase):
+    def test_deterministic_mime_matches_openworks(self) -> None:
+        cases = {
+            "a.png": "image/png",
+            "A.PNG": "image/png",
+            "b.jpg": "image/jpeg",
+            "b.JPEG": "image/jpeg",
+            "c.webp": "image/webp",
+            "d.mp4": "video/mp4",
+            "e.mov": "video/quicktime",
+            "E.MOV": "video/quicktime",
+            "f.mp3": "audio/mpeg",
+            "g.wav": "audio/wav",
+            "G.WAV": "audio/wav",
+        }
+        for filename, expected in cases.items():
+            self.assertEqual(upload_file.content_type_for_filename(filename), expected)
+
+
+class TestPrepareReferences(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.png = _write_bytes(self.tmp, "person.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+        self.jpg = _write_bytes(self.tmp, "scene.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 32)
+        self.webp = _write_bytes(self.tmp, "prop.webp", b"RIFF\x24\x00\x00\x00WEBP" + b"\x00" * 32)
+        self.mp4 = _write_bytes(self.tmp, "motion.mp4", b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp41")
+        self.mov = _write_bytes(self.tmp, "camera.mov", b"\x00\x00\x00\x14ftypqt  \x00\x00\x02\x00qt  ")
+        self.wav = _write_bytes(self.tmp, "voice.wav", b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 16)
+        self.mp3_id3 = _write_bytes(self.tmp, "bgm.mp3", b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\x00" * 16)
+        self.mp3_sync = _write_bytes(self.tmp, "raw.mp3", b"\xff\xfb\x90\x00" + b"\x00" * 16)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_detect_all_supported_magic_bytes(self) -> None:
+        self.assertEqual(prepare_references.detect_media_type(self.png), ("png", "image/png", "image"))
+        self.assertEqual(prepare_references.detect_media_type(self.jpg), ("jpg", "image/jpeg", "image"))
+        self.assertEqual(prepare_references.detect_media_type(self.webp), ("webp", "image/webp", "image"))
+        self.assertEqual(prepare_references.detect_media_type(self.mp4), ("mp4", "video/mp4", "video"))
+        self.assertEqual(prepare_references.detect_media_type(self.mov), ("mov", "video/quicktime", "video"))
+        self.assertEqual(prepare_references.detect_media_type(self.wav), ("wav", "audio/wav", "audio"))
+        self.assertEqual(prepare_references.detect_media_type(self.mp3_id3), ("mp3", "audio/mpeg", "audio"))
+        self.assertEqual(prepare_references.detect_media_type(self.mp3_sync), ("mp3", "audio/mpeg", "audio"))
+
+    def test_reject_spoofed_or_empty_file(self) -> None:
+        fake = _write_bytes(self.tmp, "fake.png", b"not actually a png")
+        empty = _write_bytes(self.tmp, "empty.png", b"")
+        with self.assertRaises(ValueError):
+            prepare_references.detect_media_type(fake)
+        with self.assertRaises(ValueError):
+            prepare_references.detect_media_type(empty)
+
+    def test_order_unique_names_and_explicit_content_type(self) -> None:
+        uploaded_calls: list[tuple[Path, str, str | None]] = []
+
+        def fake_upload(path: Path, filename: str, content_type: str | None = None) -> dict:
+            uploaded_calls.append((path, filename, content_type))
+            return {"displayUrl": f"https://workspace.tusiassets.com/workspace/{filename}"}
+
+        res = prepare_references.prepare(
+            [self.png, self.png, self.mov, self.wav],
+            probe_fn=lambda _: 5.0,
+            upload_fn=fake_upload,
+        )
+        self.assertEqual(len(res), 4)
+        self.assertEqual([item["mimeType"] for item in res], ["image/png", "image/png", "video/quicktime", "audio/wav"])
+        # 同名重复图片也必须使用不同的上传对象名
+        self.assertNotEqual(res[0]["url"], res[1]["url"])
+        self.assertEqual([c[2] for c in uploaded_calls], ["image/png", "image/png", "video/quicktime", "audio/wav"])
+
+    def test_reject_invalid_combos_and_durations(self) -> None:
+        # 仅音频无图无视频
+        with self.assertRaises(ValueError):
+            prepare_references.prepare([self.wav], probe_fn=lambda _: 4.0)
+        # 1080p 带视频禁止音频
+        with self.assertRaises(ValueError):
+            prepare_references.prepare([self.png, self.mp4, self.wav], resolution="1080p", probe_fn=lambda _: 4.0)
+        # 1080p 带视频最多 1 图
+        with self.assertRaises(ValueError):
+            prepare_references.prepare([self.png, self.jpg, self.mp4], resolution="1080p", probe_fn=lambda _: 4.0)
+        # 单段视频超过 15 秒
+        with self.assertRaises(ValueError):
+            prepare_references.prepare([self.mp4], probe_fn=lambda _: 16.0)
+        # 多段视频总时长超过 15 秒
+        with self.assertRaises(ValueError):
+            prepare_references.prepare([self.mp4, self.mov], probe_fn=lambda _: 8.0)
+
+    def test_prepare_frames_for_i2v(self) -> None:
+        def fake_upload(path: Path, filename: str, content_type: str | None = None) -> dict:
+            return {"displayUrl": f"https://workspace.tusiassets.com/workspace/{filename}"}
+
+        # 仅尾帧 L2VA
+        last_only = prepare_references.prepare_frames(last_frame=self.webp, upload_fn=fake_upload)
+        self.assertEqual(list(last_only.keys()), ["lastFrame"])
+        self.assertEqual(last_only["lastFrame"]["mimeType"], "image/webp")
+
+        # 首尾双帧 FL2VA
+        both = prepare_references.prepare_frames(first_frame=self.png, last_frame=self.jpg, upload_fn=fake_upload)
+        self.assertEqual(set(both.keys()), {"firstFrame", "lastFrame"})
+
+        # 首尾帧拒绝非图片
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_frames(first_frame=self.mp4, upload_fn=fake_upload)
+
+
+class TestQuoteAndQueryScripts(unittest.TestCase):
+    def test_quote_passthrough_error_and_detail(self) -> None:
+        with self.assertRaises(RuntimeError) as ctx:
+            quote_task.quote_task(
+                "text2video_minimax_h3",
+                [],
+                post_fn=lambda path, body: {"code": "10001", "message": "PIKA_FLEX only supports 5, 10, or 15 seconds"},
+            )
+        self.assertIn("PIKA_FLEX", str(ctx.exception))
+
+        ok = quote_task.quote_task(
+            "text2video_minimax_h3",
+            [{"type": "STRING", "value": "hi"}],
+            post_fn=lambda path, body: {
+                "code": 0,
+                "data": {"credits": 20, "confirmation": "abc", "detail": {"mode": "NORMAL", "alignedFrames": 192}},
+            },
+        )
+        self.assertEqual(ok["detail"]["alignedFrames"], 192)
+
+    def test_query_task_args_and_empty_result(self) -> None:
+        parsed = query_task.parse_args(["12345", "--poll", "--max-attempts", "150", "--interval", "5"])
+        self.assertTrue(parsed.poll)
+        self.assertEqual(parsed.max_attempts, 150)
+        self.assertEqual(parsed.interval, 5.0)
+
+        with self.assertRaises(RuntimeError):
+            query_task.query_once("12345", post_fn=lambda path, body: {"code": "0", "data": {"tasks": []}})
+
+
+if __name__ == "__main__":
+    unittest.main()
