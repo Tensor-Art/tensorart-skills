@@ -1,0 +1,179 @@
+# TensorArt Skills
+
+[English](README.md) | 简体中文
+
+[TensorArt](https://tensor.art) / [吐司 (Tusi)](https://tusi.cn/) 官方 AI Agent 技能包——通过零第三方依赖的 Python 脚本，让你的 AI Agent 直接调用平台生图与生视频能力。
+
+## 简介
+
+**tensorart-skills** 将 AI Agent 与 TensorArt / 吐司 OpenAPI 打通，支持自动查询线上工具目录、校验并上传本地素材、发起只读积分询价、提交生成任务、轮询长视频进度以及下载成品到本地。
+
+- **多 Agent 通用：** 适用于 Claude Code、Codex、Cursor、Windsurf、Gemini CLI 以及所有兼容 `SKILL.md` 规范的 AI Agent。
+- **零外部 Python 依赖：** 仅依赖 Python 标准库（要求 `Python 3.8+`）；若本机安装了 `ffprobe` / `ffmpeg`，可在上传前自动检查音视频时长或按需裁剪。
+- **双站自动路由：** 根据 Access Key 前缀自动匹配国际站（TensorArt + Cloudflare R2）或国内站（吐司 + 阿里云 OSS），无需手动切换域名。
+
+## 已提供技能
+
+| 技能名称 | 说明 |
+|----------|------|
+| **tensorart-generate** | 查询线上生图/生视频工具、校验并上传图/视/音素材、MiniMax-H3 询价与确认建单、长任务轮询及结果下载 |
+
+## 支持的能力与模型
+
+线上目录当前提供 **29 项工具**，涵盖文生图、图像编辑与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
+
+- **文生图：** `MiniMax-H3-Image`、`Qwen-Image 2.1`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
+- **图像编辑与工具：** 图生图重绘、风格迁移、角色换装与画质增强等实用工具。
+- **视频生成：**
+  - **MiniMax-H3 全模式**（3 个独立工具）：
+    - `text2video_minimax_h3` — 文生视频（`TXT2VIDEO`）。
+    - `image2video_minimax_h3` — 图生视频（`IMG2VIDEO`），支持单首帧（`I2VA`）、单尾帧（`L2VA`）以及首尾帧（`FL2VA`）。
+    - `reference2video_minimax_h3` — 多模态参考生视频（`REF2VIDEO`），按顺序传入参考图片、视频和音频，并在提示词中通过 `<Picture 1>`、`<Video 1>`、`<Audio 1>` 引用。
+  - **其他视频模型：** `Wan 2.2 / 2.5 / 2.7`、`LTX-2.3`、`Live Wallpaper`。
+
+### MiniMax-H3 模式与参数速览
+
+三款 MiniMax-H3 视频工具均固定以 **24 fps** 输出，底层按 `17n+5` 帧网格补齐/取整（例如请求 `8s` 在 `480p`/`768p` 下产出 `192` 帧 / `8.00s`，在 `1080p` 下产出 `209` 帧 / `8.71s`）。末尾 `options` 对象为可选项，不传时默认 `mode="NORMAL"`、`resolution="480p"`、`aspectRatio="16:9"`、`duration=8`。
+
+| 档位 / 清晰度 | 时长 | 采样步数（`steps`） | 说明 |
+|---------------|------|---------------------|------|
+| `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 标准质量档，支持自定义步数 |
+| `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 加速档；不可与 `1080p` 同时开启 |
+| `PIKA_FLEX`（`480p` / `768p`） | 仅支持 `5s`、`10s`、`15s` | 固定（`6`） | 须显式指定 `5`/`10`/`15` 秒；不可与 `1080p` 同时开启 |
+| `1080p` SelfLift（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | 原生高清单档；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
+
+- **画幅比例：** `9:16`、`2:3`、`3:4`、`1:1`、`4:3`、`3:2`、`16:9`、`21:9`。
+- **H3 LoRA：** 通过 `options.loras` 支持 `0–3` 个 `MINIMAX_H3_COMFY` LoRA，64 位 `modelId` 须以 JSON 字符串传入（如 `{"modelId": "<versionId>", "weight": 0.8}`，权重范围 `[-2, 2]`）。
+- **参考素材限制（`REF2VIDEO`）：** 图片 PNG/JPEG/WEBP ≤ 20 MB，视频 MP4/MOV ≤ 50 MB，音频 MP3/WAV ≤ 20 MB；单段音视频须在 `2–15s` 内，且视频总时长与音频总时长均 ≤ 15s。`480p`/`768p` 最多支持 9 张图、3 段视频、3 段音频（总数 ≤ 12；第 6–9 张图每张加收 5 积分）。
+
+## 安装与 Access Key 配置
+
+通过 Skills CLI 安装技能：
+
+```bash
+npx skills add https://github.com/Tensor-Art/tensorart-skills --skill tensorart-generate
+```
+
+在 [TensorArt（国际站）](https://tensor.art/settings/access-key) 或 [吐司 Tusi（国内站）](https://tusi.cn/) 个人设置中创建 Access Key，然后写入本地文件并收紧文件权限：
+
+```bash
+echo "your-access-key" > ~/.tensor_access_key
+chmod 600 ~/.tensor_access_key
+```
+
+### 双站自动路由
+
+脚本会读取 `~/.tensor_access_key` 的前缀，自动决定接口地址与素材上传目标：
+
+| Key 前缀 | 对应站点 | OpenAPI 地址 | 素材上传存储 |
+|----------|----------|--------------|--------------|
+| `ak_tensor_` | TensorArt（国际站） | `https://openapi.tensor.art/openworks/v1` | Cloudflare R2 |
+| `ak_tusi_` | 吐司 / Tusi（国内站） | `https://openapi.tusiart.cn/openworks/v1` | 阿里云 OSS |
+
+## 快速上手示例
+
+安装并配置好 Access Key 后，直接用自然语言向你的 AI Agent 下达创作指令即可：
+
+1. **文生图**
+   > “用 TensorArt 的 `MiniMax-H3-Image` 生成一张 1024×1024 的雨夜东京街头电影感照片，湿润路面反射霓虹灯。”
+
+2. **指定档位与清晰度的 MiniMax-H3 视频**
+   > “用 MiniMax-H3 生成一条 5 秒 `PIKA_FLEX` 480p 16:9 视频：阳光森林溪流里一只纸船缓缓漂过。先给我询价，等我确认后再提交。”
+
+3. **MiniMax-H3 多模态参考生视频**
+   > “用 `reference2video_minimax_h3` 传入 `./hero.png`、`./camera_move.mov` 和 `./bgm.wav`，让 `<Picture 1>` 在发光图书馆里按 `<Video 1>` 的运镜行走并配合 `<Audio 1>` 节奏，先报价再生成。”
+
+## 工作流程
+
+Agent 按以下 5 个步骤协作完成一次生成：
+
+1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
+2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合以及本地时长（存在 `ffprobe` 时），随后直传至 Cloudflare R2 或阿里云 OSS。
+3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **所有 3 个 MiniMax-H3 视频工具强制执行。** 先调用只读 `task/quote` 获取精确积分、生效清晰度与步数、`17n+5` 帧网格补齐/取整后的实际成片时长、参考视频计费时长及已解析的 LoRA 信息；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
+4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
+5. **下载结果（`download_result.py`）** — 将生成的图片或 MP4 视频保存到本地并展示实际扣费明细。
+
+## 项目结构
+
+```text
+tensorart-skills/
+├── README.md
+├── README_CN.md
+├── LICENSE
+├── skills/
+│   └── tensorart-generate/
+│       ├── SKILL.md
+│       └── scripts/
+│           ├── _api.py                  # Access Key 读取、双站自动路由与 HTTP 请求封装
+│           ├── list_tools.py            # 获取线上可用工具与参数定义
+│           ├── upload_file.py           # 上传单个本地文件至 Cloudflare R2 或阿里云 OSS
+│           ├── prepare_references.py    # 校验并上传 H3 参考素材（图/视/音）或首尾帧图片
+│           ├── quote_task.py            # 调用只读询价接口获取积分明细与确认标识
+│           ├── create_task.py           # 提交生成任务（支持 --confirmed-quote）
+│           ├── query_task.py            # 单次查单或轮询任务直至终态
+│           └── download_result.py       # 下载生成的图片或视频到本地
+└── tests/
+    └── test_h3_scripts.py               # H3 素材校验、询价与轮询脚本单元测试
+```
+
+## 脚本命令参考
+
+<details>
+<summary>点击展开命令行脚本用法与测试命令</summary>
+
+**运行前提：** `Python 3.8+`（仅需标准库）、已配置 `~/.tensor_access_key`（建议 `chmod 600`）；本机若安装 `ffprobe` / `ffmpeg`，可自动进行本地音视频时长校验与裁剪。
+
+```bash
+# 1. 查询线上全部可用工具
+python3 skills/tensorart-generate/scripts/list_tools.py
+
+# 2. 上传单个本地文件（按 Key 前缀自动路由至 Cloudflare R2 或阿里云 OSS）
+python3 skills/tensorart-generate/scripts/upload_file.py /path/to/image.png
+
+# 3a. 为 reference2video_minimax_h3 按序校验并上传多模态参考素材
+python3 skills/tensorart-generate/scripts/prepare_references.py \
+  --resolution 480p ./character.png ./motion.mov ./theme.wav
+
+# 3b. 为 image2video_minimax_h3 上传首帧和/或尾帧（I2VA / L2VA / FL2VA）
+python3 skills/tensorart-generate/scripts/prepare_references.py \
+  --first-frame ./start.png --last-frame ./end.png
+
+# 4. 为 MiniMax-H3 视频工具发起只读询价（消耗 0 积分）
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "text2video_minimax_h3" \
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]'
+
+# 5a. 携带 quote_task.py 返回的确认标识提交 MiniMax-H3 任务
+python3 skills/tensorart-generate/scripts/create_task.py \
+  "text2video_minimax_h3" \
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]' \
+  --confirmed-quote "<CONFIRMATION_TOKEN>"
+
+# 5b. 提交无需询价的标准工具（如文生图：提示词、宽度、高度）
+python3 skills/tensorart-generate/scripts/create_task.py \
+  "text2image_minimax_h3_image" \
+  '[{"type":"STRING","value":"A cinematic rainy Tokyo street at night"},{"type":"INTEGER","value":1024},{"type":"INTEGER","value":1024}]'
+
+# 6. 查询任务状态（单次查询、默认轮询或 1080p/长视频加长轮询）
+python3 skills/tensorart-generate/scripts/query_task.py <taskId>
+python3 skills/tensorart-generate/scripts/query_task.py <taskId> --poll
+python3 skills/tensorart-generate/scripts/query_task.py <taskId> --poll --max-attempts 150 --interval 5
+
+# 7. 下载生成的图片或视频
+python3 skills/tensorart-generate/scripts/download_result.py "<resultUrl>" ./output.mp4
+
+# 8. 运行单元测试
+python3 -m unittest discover -s tests -v
+```
+
+</details>
+
+## 参与贡献
+
+1. 在 `skills/` 目录下创建新的技能目录
+2. 添加对应的 `SKILL.md` 与 `scripts/` 脚本目录
+3. 在 `tests/` 下补充单元测试，并同步更新 `README.md` 与 `README_CN.md` 中的技能列表
+
+## 开源协议
+
+[MIT](LICENSE) © 2026 [Tensor-Art](https://github.com/Tensor-Art)
