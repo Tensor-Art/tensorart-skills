@@ -1,5 +1,7 @@
 """TensorArt OpenAPI 共享模块"""
 
+from __future__ import annotations
+
 import json
 import os
 import sys
@@ -42,6 +44,8 @@ def api_post(path: str, data: dict, access_key: str | None = None) -> dict:
     body = json.dumps(data).encode()
     req = Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json",
+        "User-Agent": "TensorArt-Skills/1.1",
+        "Accept": "application/json",
         "Echo-Access-Key": access_key,
     })
     try:
