@@ -80,6 +80,38 @@ Output JSON: `{"displayUrl": "...", "accessUrl": "..."}`
 
 Use **`displayUrl`** (if non-empty) or `accessUrl` as the file value in the task inputs. `displayUrl` is a stable URL that won't expire.
 
+### Preset Open Image Tools Optional `options` (One-Step, No Quote Required)
+
+Six open-model preset image tools accept an **optional trailing `OBJECT` `options`** input (omitting it or passing `{}` keeps default settings and full backward compatibility):
+- `text2image_krea_2` (`KREA_2` official `Krea-2 / Turbo`, 8 steps, CFG 1; supports `sampler`, `scheduler`, `negativePrompt`, `seed`, and `modelSamplingShift` in `0..3`)
+- `text2image_qwen_image_21` (`Qwen-Image-2.1`, 25 steps, CFG 1; supports `sampler`, `scheduler`, `seed`; **rejects non-empty `negativePrompt`** because CFG=1 has no negative branch)
+- `text2image_moss_image_sft` (`MOSS-Image-SFT`, 25 steps, CFG 2.5; supports 7 MOSS samplers, 5 MOSS schedulers, `negativePrompt`, `seed`, and `mossSamplingShift` in `1..10`)
+- `anime_lab_wai_illustrious` (`Illustrious`), `oc_character_illustration` (`Illustrious`), and `photoreal_studio_z_image` (`Z-Image-Turbo`) (support `sampler`, `scheduler`, `negativePrompt`, `seed`)
+
+**Important boundaries for preset `options`:**
+- Only **non-pricing** parameters are allowed (`sampler`, `scheduler`, `negativePrompt`, `seed`, plus model-specific shift). Never pass pricing-affecting keys (`steps`, `cfgScale`, `loras`, `modelId`, `width`, `height`, `resolution`) in preset `options`.
+- Samplers and schedulers are validated strictly per base-model family (DiT 22×8 excludes `euler_dy`/`euler_smea_dy`; MOSS uses its 7×5 set; `lcm` requires `steps <= 8` and `cfgScale <= 2`). Check the live `schema` returned by `list_tools.py` for the exact allowed enum values.
+- `text2image_minimax_h3_image` locks `euler`/`simple` and does not accept sampling overrides.
+
+### Qwen-Image 2.1 Image Editing (`image_edit_qwen_image_21`)
+
+`image_edit_qwen_image_21` edits or composes **1 to 10 ordered images** and **requires an explicit quote (`quote_task.py`) and user confirmation (`--confirmed-quote`)** before creating a task:
+
+1. **Prepare 1–10 ordered images**:
+   - Run `python3 scripts/prepare_references.py --images-only IMG1.png [IMG2.jpg ...]` in the exact order requested. It validates PNG/JPEG/WEBP headers (≤ 20 MB each), rejects non-image files, uploads under unique names, and outputs the ordered `ARRAY` input (`[{"url": "...", "mimeType": "..."}]`).
+   - With multiple images, you may reference them in the prompt via 1-based tags `<image1>`, `<image2>`, …, `<imageN>`. Never reference an index larger than the number of provided images.
+2. **Optional `options` object** (omit or pass `{}` for defaults):
+   - `resolution`: `"1MP"` (default, ~3 credits at 25 steps), `"2MP"`, or `"4MP"`. The final output canvas preserves Image 1's aspect ratio (EXIF-corrected) snapped onto the 32-pixel grid.
+   - `steps`: `1–60` integer (default `25`; higher step counts may require a VIP account).
+   - `cfgScale`: `1–4` number (default `1`).
+   - `sampler`: 22 DiT samplers (default `"euler"`); `scheduler`: 8 image schedulers (default `"simple"`). If `sampler="lcm"`, `steps <= 8` and `cfgScale <= 2` are required.
+   - `seed`: `-1` (random, default) or non-negative integer.
+   - `loras`: `0–6` `Qwen-Image-2.1` LoRAs (`{"modelId": "<versionIdString>", "weight": 0.8}`, weight in `[-2, 2]`, optional `"modelFileId"` for multi-file versions). Always pass 64-bit IDs as JSON strings.
+3. **Quote, confirm, and create**:
+   - Call `python3 scripts/quote_task.py "image_edit_qwen_image_21" INPUTS_JSON`.
+   - Show the user `credits` and `imageDetail` (`width×height` after Image 1 aspect-ratio grid snapping, `steps`, `cfgScale`, `sampler`, `scheduler`, `inputImageCount`, and any resolved `loras`).
+   - After user confirmation, call `python3 scripts/create_task.py "image_edit_qwen_image_21" INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any edit to prompt, images, image order, or options requires re-quoting.
+
 ### MiniMax-H3 Video Tools (`text2video_minimax_h3`, `image2video_minimax_h3`, `reference2video_minimax_h3`)
 
 All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and user confirmation (`--confirmed-quote`) before creating a task:
@@ -129,9 +161,9 @@ The second argument is a JSON array string. **Each element corresponds to the in
 - For `OBJECT`: use a JSON object
 - For `ARRAY`: use a JSON array
 
-**All inputs are required:**
-- Every input defined by the tool must have a **meaningful value**
-- **Never** use placeholder values (e.g. `0`, `""`, `null`, `" "`)
+**Required vs. optional trailing `options` inputs:**
+- Every required positional input defined by the tool must have a **meaningful value** (never use placeholder values like `0`, `""`, `null`, `" "`)
+- Tools whose last input is an optional `OBJECT` `options` (MiniMax-H3 video tools, `image_edit_qwen_image_21`, and the 6 open preset image tools) may omit that trailing `options` element or pass `{}` to use defaults
 - For dimensions (width/height): choose reasonable values (e.g. 512–1024 for images, 480–720 for video)
 - For count: default to `1`
 - For prompt/description fields: generate specific text based on the user's intent

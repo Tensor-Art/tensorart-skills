@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验并上传 MiniMax-H3 参考素材（图/视/音）或首尾帧图片，输出可直接用于询价与建单的 JSON。"""
+"""校验并上传参考素材（MiniMax-H3 多模态/首尾帧，或图像编辑 1–10 张有序图片），输出可直接用于询价与建单的 JSON。"""
 
 from __future__ import annotations
 
@@ -197,16 +197,49 @@ def prepare_frames(
     return result
 
 
+def prepare_images_only(
+    paths: list[Path],
+    upload_fn=upload_file,
+) -> list[dict[str, str]]:
+    """校验并按原序上传 1–10 张纯图片参考（用于 image_edit_qwen_image_21 等图像编辑工具）。"""
+    if not paths:
+        raise ValueError("图像编辑至少需要传入 1 张本地图片")
+    if len(paths) > 10:
+        raise ValueError(f"图像编辑最多支持 10 张图片，当前传入 {len(paths)} 张")
+
+    checked: list[tuple[Path, str, str]] = []
+    for path in paths:
+        suffix, mime, kind = detect_media_type(path)
+        if kind != "image":
+            raise ValueError(f"--images-only 仅支持图片格式（png/jpg/webp）：{path.name}")
+        _validate_size(path, kind)
+        checked.append((path, suffix, mime))
+
+    result: list[dict[str, str]] = []
+    for path, suffix, mime in checked:
+        uploaded = upload_fn(path, f"{uuid.uuid4().hex}.{suffix}", content_type=mime)
+        url = uploaded.get("displayUrl") or uploaded.get("accessUrl")
+        if not url:
+            raise ValueError(f"上传未返回图片地址：{path.name}")
+        result.append({"url": url, "mimeType": mime})
+    return result
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("media", type=Path, nargs="*", help="REF2VIDEO 按顺序上传的参考图/视频/音频文件路径")
-    parser.add_argument("--resolution", choices=["480p", "768p", "1080p"], help="可选：提前按目标清晰度检查素材组合限制")
+    parser.add_argument("media", type=Path, nargs="*", help="按顺序上传的参考图/视频/音频文件路径")
+    parser.add_argument("--resolution", choices=["480p", "768p", "1080p"], help="可选：提前按目标清晰度检查 H3 素材组合限制")
     parser.add_argument("--first-frame", type=Path, help="IMG2VIDEO 首帧图片路径")
     parser.add_argument("--last-frame", type=Path, help="IMG2VIDEO 尾帧图片路径")
+    parser.add_argument("--images-only", action="store_true", help="纯图片编辑模式：校验并按序上传 1–10 张图片（png/jpg/webp <= 20MB）")
     args = parser.parse_args(argv)
 
     try:
-        if args.first_frame is not None or args.last_frame is not None:
+        if args.images_only:
+            if args.first_frame is not None or args.last_frame is not None or args.resolution is not None:
+                raise ValueError("--images-only 不能与 --first-frame、--last-frame 或 --resolution 同时使用")
+            output = prepare_images_only(args.media)
+        elif args.first_frame is not None or args.last_frame is not None:
             if args.media:
                 raise ValueError("不能同时传入位置参考素材与 --first-frame/--last-frame")
             output = prepare_frames(args.first_frame, args.last_frame)

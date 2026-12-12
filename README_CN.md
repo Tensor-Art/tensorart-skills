@@ -16,14 +16,17 @@
 
 | 技能名称 | 说明 |
 |----------|------|
-| **tensorart-generate** | 查询线上生图/生视频工具、校验并上传图/视/音素材、MiniMax-H3 询价与确认建单、长任务轮询及结果下载 |
+| **tensorart-generate** | 查询线上生图/生视频工具、校验并上传图/视/音素材、动态图像/视频询价与确认建单（MiniMax-H3 视频与 Qwen-Image 2.1 编辑）、可选采样器/调度器微调、长任务轮询及结果下载 |
 
 ## 支持的能力与模型
 
-线上目录当前提供 **29 项工具**，涵盖文生图、图像编辑与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
+线上目录当前提供 **31 项工具**，涵盖文生图、图像编辑与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
 
-- **文生图：** `MiniMax-H3-Image`、`Qwen-Image 2.1`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
-- **图像编辑与工具：** 图生图重绘、风格迁移、角色换装与画质增强等实用工具。
+- **文生图：** `Krea 2`（`text2image_krea_2`）、`MiniMax-H3-Image`、`Qwen-Image 2.1`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
+  - **可选采样器与调度器控制：** 6 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
+- **图像编辑与工具：**
+  - **`image_edit_qwen_image_21`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
+  - 风格迁移、角色换装与画质增强等实用工具。
 - **视频生成：**
   - **MiniMax-H3 全模式**（3 个独立工具）：
     - `text2video_minimax_h3` — 文生视频（`TXT2VIDEO`）。
@@ -74,13 +77,16 @@ chmod 600 ~/.tensor_access_key
 
 安装并配置好 Access Key 后，直接用自然语言向你的 AI Agent 下达创作指令即可：
 
-1. **文生图**
-   > “用 TensorArt 的 `MiniMax-H3-Image` 生成一张 1024×1024 的雨夜东京街头电影感照片，湿润路面反射霓虹灯。”
+1. **文生图与自定义采样参数（`Krea 2`）**
+   > “用 `text2image_krea_2` 生成一张 1024×1024 的阳光玻璃温室建筑摄影，`sampler` 用 `dpmpp_2m`、`scheduler` 用 `beta`、`modelSamplingShift` 设为 `1.5`。”
 
-2. **指定档位与清晰度的 MiniMax-H3 视频**
+2. **Qwen-Image 2.1 多图编辑（先询价再确认）**
+   > “用 `image_edit_qwen_image_21` 把 `./portrait.png`（`<image1>`）融合进 `./sunset.jpg`（`<image2>`）的落日光影里，分辨率选 `2MP`、30 步，先给我看准确积分与最终画布尺寸再提交。”
+
+3. **指定档位与清晰度的 MiniMax-H3 视频**
    > “用 MiniMax-H3 生成一条 5 秒 `PIKA_FLEX` 480p 16:9 视频：阳光森林溪流里一只纸船缓缓漂过。先给我询价，等我确认后再提交。”
 
-3. **MiniMax-H3 多模态参考生视频**
+4. **MiniMax-H3 多模态参考生视频**
    > “用 `reference2video_minimax_h3` 传入 `./hero.png`、`./camera_move.mov` 和 `./bgm.wav`，让 `<Picture 1>` 在发光图书馆里按 `<Video 1>` 的运镜行走并配合 `<Audio 1>` 节奏，先报价再生成。”
 
 ## 工作流程
@@ -88,8 +94,8 @@ chmod 600 ~/.tensor_access_key
 Agent 按以下 5 个步骤协作完成一次生成：
 
 1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
-2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
-3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **所有 3 个 MiniMax-H3 视频工具强制执行。** 先调用只读 `task/quote` 获取精确积分、生效清晰度与步数、`17n+5` 帧网格补齐/取整后的实际成片时长、参考视频计费时长及已解析的 LoRA 信息；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
+2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合（`--images-only` 适用于 1–10 张编辑图片、`--first-frame`/`--last-frame` 适用于图生视频、默认模式适用于 H3 多模态参考）以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
+3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具与 `image_edit_qwen_image_21` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（首图 EXIF 折算后的 32 像素网格宽高、步数、采样/调度器与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
 5. **下载结果（`download_result.py`）** — 将生成的图片或 MP4 视频保存到本地并展示实际扣费明细。
 
@@ -138,21 +144,30 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --first-frame ./start.png --last-frame ./end.png
 
-# 4. 为 MiniMax-H3 视频工具发起只读询价（消耗 0 积分）
+# 3c. 为 image_edit_qwen_image_21 按序校验并上传 1–10 张编辑图片
+python3 skills/tensorart-generate/scripts/prepare_references.py \
+  --images-only ./portrait.png ./lighting_ref.jpg
+
+# 4a. 为 MiniMax-H3 视频工具发起只读询价（消耗 0 积分）
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]'
 
-# 5a. 携带 quote_task.py 返回的确认标识提交 MiniMax-H3 任务
+# 4b. 为 image_edit_qwen_image_21 发起只读询价（消耗 0 积分）
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "image_edit_qwen_image_21" \
+  '[{"type":"STRING","value":"Blend <image1> into the sunset lighting of <image2>"},{"type":"ARRAY","value":[{"url":"<URL1>","mimeType":"image/png"},{"url":"<URL2>","mimeType":"image/jpeg"}]},{"type":"OBJECT","value":{"resolution":"1MP","steps":25,"sampler":"euler","scheduler":"simple"}}]'
+
+# 5a. 携带 quote_task.py 返回的确认标识提交动态询价任务
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
-# 5b. 提交无需询价的标准工具（如文生图：提示词、宽度、高度）
+# 5b. 提交支持可选采样参数的预设生图工具（免询价一步直出）
 python3 skills/tensorart-generate/scripts/create_task.py \
-  "text2image_minimax_h3_image" \
-  '[{"type":"STRING","value":"A cinematic rainy Tokyo street at night"},{"type":"INTEGER","value":1024},{"type":"INTEGER","value":1024}]'
+  "text2image_krea_2" \
+  '[{"type":"STRING","value":"A sunlit architectural glass greenhouse"},{"type":"INTEGER","value":1024},{"type":"INTEGER","value":1024},{"type":"OBJECT","value":{"sampler":"dpmpp_2m","scheduler":"beta","modelSamplingShift":1.5}}]'
 
 # 6. 查询任务状态（单次查询、默认轮询或 1080p/长视频加长轮询）
 python3 skills/tensorart-generate/scripts/query_task.py <taskId>

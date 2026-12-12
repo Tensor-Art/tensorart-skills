@@ -16,14 +16,17 @@ Official AI Agent Skills for [TensorArt](https://tensor.art) / [吐司 (Tusi)](h
 
 | Skill | Description |
 |-------|-------------|
-| **tensorart-generate** | Discover live generation tools, upload images/videos/audio, quote and confirm MiniMax-H3 video tasks, submit jobs, poll long tasks, and download results |
+| **tensorart-generate** | Discover live generation tools, upload images/videos/audio, quote and confirm dynamic image/video tasks (MiniMax-H3 video & Qwen-Image 2.1 editing), tune optional samplers/schedulers, submit jobs, poll long tasks, and download results |
 
 ## Capabilities
 
-The live production catalog exposes **29 generation tools** across image generation, image editing, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
+The live catalog exposes **31 generation tools** across image generation, image editing, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
 
-- **Text-to-Image:** `MiniMax-H3-Image`, `Qwen-Image 2.1`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
-- **Image Editing & Utilities:** Image-to-image transformation, style transfer, character/outfit editing, and image enhancement utilities.
+- **Text-to-Image:** `Krea 2` (`text2image_krea_2`), `MiniMax-H3-Image`, `Qwen-Image 2.1`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
+  - **Optional Sampler & Scheduler Controls:** Six open preset image tools (`text2image_krea_2`, `text2image_qwen_image_21`, `text2image_moss_image_sft`, `anime_lab_wai_illustrious`, `oc_character_illustration`, `photoreal_studio_z_image`) accept an optional trailing `options` object (`sampler`, `scheduler`, `negativePrompt` where supported, `seed`, plus `modelSamplingShift` on Krea 2 and `mossSamplingShift` on MOSS-Image SFT) with zero extra quote step.
+- **Image Editing & Utilities:**
+  - **`image_edit_qwen_image_21` (Quote-Required):** Multi-image editing with `1–10` ordered images (`<image1>`..`<imageN>`), `1MP`/`2MP`/`4MP` pixel budgets (EXIF-aware aspect ratio snapped to 32px grid), custom `steps` (`1–60`), `cfgScale` (`1–4`), `22` samplers × `8` schedulers, and `0–6` `Qwen-Image-2.1` LoRAs.
+  - Style transfer, character/outfit editing, and image enhancement utilities.
 - **Video Generation:**
   - **MiniMax-H3 Full Modes** (3 dedicated tools):
     - `text2video_minimax_h3` — Text-to-video (`TXT2VIDEO`).
@@ -74,13 +77,16 @@ Scripts inspect the key prefix in `~/.tensor_access_key` and route API calls and
 
 Once installed, prompt your AI Agent in plain language:
 
-1. **Text-to-Image**
-   > "Use TensorArt `MiniMax-H3-Image` to generate a 1024×1024 cinematic night street photo in Tokyo after rain, neon reflections on wet asphalt."
+1. **Text-to-Image with Sampler/Scheduler Control (`Krea 2`)**
+   > "Use `text2image_krea_2` at 1024×1024 with `sampler="dpmpp_2m"`, `scheduler="beta"`, and `modelSamplingShift=1.5` to generate a sunlit architectural glass greenhouse."
 
-2. **MiniMax-H3 Video with Mode & Resolution**
+2. **Qwen-Image 2.1 Multi-Image Editing (Quote First)**
+   > "Edit `./portrait.png` (`<image1>`) using lighting from `./sunset.jpg` (`<image2>`) with `image_edit_qwen_image_21` at `2MP` and 30 steps. Quote the exact credits and final canvas size before submitting."
+
+3. **MiniMax-H3 Video with Mode & Resolution**
    > "Generate a 5-second `PIKA_FLEX` video at 480p 16:9 with MiniMax-H3 showing a paper boat sailing down a sunlit forest stream. Quote the cost first and wait for my confirmation."
 
-3. **MiniMax-H3 Multimodal Reference-to-Video**
+4. **MiniMax-H3 Multimodal Reference-to-Video**
    > "Use `reference2video_minimax_h3` with `./hero.png`, `./camera_move.mov`, and `./bgm.wav`. Describe `<Picture 1>` walking through a glowing library following `<Video 1>` camera motion synced to `<Audio 1>`. Quote first before running."
 
 ## How It Works
@@ -88,8 +94,8 @@ Once installed, prompt your AI Agent in plain language:
 The agent follows a 5-step pipeline:
 
 1. **Discover tools (`list_tools.py`)** — Fetch live tool definitions, input schemas, and estimated compute costs, then recommend matching options.
-2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules, and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
-3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools.** Call read-only `task/quote` first to inspect exact credits, effective resolution/steps, `17n+5` rounded frame length, reference video billed duration, and resolved LoRAs; only submit after explicit user confirmation using the exact same inputs and `confirmation` token.
+2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules (`--images-only` for 1–10 edit images, `--first-frame`/`--last-frame` for I2V, or multimodal H3 references), and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
+3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools and `image_edit_qwen_image_21`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (final EXIF-adjusted 32px canvas, steps, sampler/scheduler, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token.
 4. **Submit & poll status (`create_task.py` → `query_task.py --poll`)** — Track progress (`WAITING` → `PROCESSING` → `FINISH`). For `1080p` or long videos, use an extended polling window (`--max-attempts 150 --interval 5`); if polling times out (exit code `2`), keep polling the original `taskId` rather than resubmitting.
 5. **Download results (`download_result.py`)** — Save finished images or MP4 videos locally and report actual credits spent.
 
@@ -138,21 +144,30 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --first-frame ./start.png --last-frame ./end.png
 
-# 4. Request a read-only quote for a MiniMax-H3 video tool (0 credits)
+# 3c. Prepare 1-10 ordered images for image_edit_qwen_image_21
+python3 skills/tensorart-generate/scripts/prepare_references.py \
+  --images-only ./portrait.png ./lighting_ref.jpg
+
+# 4a. Request a read-only quote for a MiniMax-H3 video tool (0 credits)
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]'
 
-# 5a. Submit a MiniMax-H3 task using the exact confirmation token from quote_task.py
+# 4b. Request a read-only quote for image_edit_qwen_image_21 (0 credits)
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "image_edit_qwen_image_21" \
+  '[{"type":"STRING","value":"Blend <image1> into the sunset lighting of <image2>"},{"type":"ARRAY","value":[{"url":"<URL1>","mimeType":"image/png"},{"url":"<URL2>","mimeType":"image/jpeg"}]},{"type":"OBJECT","value":{"resolution":"1MP","steps":25,"sampler":"euler","scheduler":"simple"}}]'
+
+# 5a. Submit a quoted task using the exact confirmation token from quote_task.py
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
-# 5b. Submit a standard non-quote tool (e.g. text-to-image: prompt, width, height)
+# 5b. Submit a preset image tool with optional sampler/scheduler options (no quote required)
 python3 skills/tensorart-generate/scripts/create_task.py \
-  "text2image_minimax_h3_image" \
-  '[{"type":"STRING","value":"A cinematic rainy Tokyo street at night"},{"type":"INTEGER","value":1024},{"type":"INTEGER","value":1024}]'
+  "text2image_krea_2" \
+  '[{"type":"STRING","value":"A sunlit architectural glass greenhouse"},{"type":"INTEGER","value":1024},{"type":"INTEGER","value":1024},{"type":"OBJECT","value":{"sampler":"dpmpp_2m","scheduler":"beta","modelSamplingShift":1.5}}]'
 
 # 6. Query task status (single check, default poll, or extended poll for 1080p/long video)
 python3 skills/tensorart-generate/scripts/query_task.py <taskId>

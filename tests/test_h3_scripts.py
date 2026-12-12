@@ -128,6 +128,43 @@ class TestPrepareReferences(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_references.prepare_frames(first_frame=self.mp4, upload_fn=fake_upload)
 
+    def test_prepare_images_only_for_qwen_edit(self) -> None:
+        calls: list[tuple[Path, str, str | None]] = []
+
+        def fake_upload(path: Path, filename: str, content_type: str | None = None) -> dict:
+            calls.append((path, filename, content_type))
+            return {"displayUrl": f"https://workspace.tusiassets.com/workspace/{filename}"}
+
+        # 1–10 张合法图片按原序上传且同名使用不同对象名
+        res = prepare_references.prepare_images_only(
+            [self.png, self.jpg, self.webp, self.png],
+            upload_fn=fake_upload,
+        )
+        self.assertEqual(len(res), 4)
+        self.assertEqual([item["mimeType"] for item in res], ["image/png", "image/jpeg", "image/webp", "image/png"])
+        self.assertNotEqual(res[0]["url"], res[3]["url"])
+        self.assertEqual([c[2] for c in calls], ["image/png", "image/jpeg", "image/webp", "image/png"])
+
+        # 0 张或 11 张图片拒绝
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_images_only([], upload_fn=fake_upload)
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_images_only([self.png] * 11, upload_fn=fake_upload)
+
+        # 拒绝视频和音频
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_images_only([self.png, self.mp4], upload_fn=fake_upload)
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_images_only([self.wav], upload_fn=fake_upload)
+
+        # CLI 冲突标志组合拒绝
+        with self.assertRaises(SystemExit) as exit_ctx:
+            prepare_references.main(["--images-only", "--resolution", "480p", str(self.png)])
+        self.assertEqual(exit_ctx.exception.code, 1)
+        with self.assertRaises(SystemExit) as exit_ctx:
+            prepare_references.main(["--images-only", "--first-frame", str(self.png), str(self.jpg)])
+        self.assertEqual(exit_ctx.exception.code, 1)
+
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
     def test_quote_passthrough_error_and_detail(self) -> None:
@@ -148,6 +185,28 @@ class TestQuoteAndQueryScripts(unittest.TestCase):
             },
         )
         self.assertEqual(ok["detail"]["alignedFrames"], 192)
+
+        img_quote = quote_task.quote_task(
+            "image_edit_qwen_image_21",
+            [{"type": "STRING", "value": "edit <image1>"}],
+            post_fn=lambda path, body: {
+                "code": 0,
+                "data": {
+                    "credits": 3.0,
+                    "confirmation": "img-conf-sha256",
+                    "imageDetail": {
+                        "taskType": "IMAGE_EDIT",
+                        "baseModelFamily": "Qwen-Image-2.1",
+                        "width": 1440,
+                        "height": 704,
+                        "steps": 25,
+                    },
+                },
+            },
+        )
+        self.assertEqual(img_quote["imageDetail"]["width"], 1440)
+        self.assertEqual(img_quote["imageDetail"]["height"], 704)
+        self.assertEqual(img_quote["confirmation"], "img-conf-sha256")
 
     def test_query_task_args_and_empty_result(self) -> None:
         parsed = query_task.parse_args(["12345", "--poll", "--max-attempts", "150", "--interval", "5"])
