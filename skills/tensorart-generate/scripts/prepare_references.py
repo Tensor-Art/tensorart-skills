@@ -225,6 +225,22 @@ def prepare_images_only(
     return result
 
 
+def prepare_single_image(
+    path: Path,
+    upload_fn=upload_file,
+) -> dict[str, str]:
+    """校验并上传单张图片（用于 community_img2img），直接返回 {url, mimeType} 对象。"""
+    suffix, mime, kind = detect_media_type(path)
+    if kind != "image":
+        raise ValueError(f"--single-image 仅支持图片格式（png/jpg/webp）：{path.name}")
+    _validate_size(path, kind)
+    uploaded = upload_fn(path, f"{uuid.uuid4().hex}.{suffix}", content_type=mime)
+    url = uploaded.get("displayUrl") or uploaded.get("accessUrl")
+    if not url:
+        raise ValueError(f"上传未返回图片地址：{path.name}")
+    return {"url": url, "mimeType": mime}
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("media", type=Path, nargs="*", help="按顺序上传的参考图/视频/音频文件路径")
@@ -232,10 +248,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--first-frame", type=Path, help="IMG2VIDEO 首帧图片路径")
     parser.add_argument("--last-frame", type=Path, help="IMG2VIDEO 尾帧图片路径")
     parser.add_argument("--images-only", action="store_true", help="纯图片编辑模式：校验并按序上传 1–10 张图片（png/jpg/webp <= 20MB）")
+    parser.add_argument("--single-image", action="store_true", help="单图图生图模式：校验并上传 1 张图片（png/jpg/webp <= 20MB），输出 {url, mimeType} 对象")
     args = parser.parse_args(argv)
 
     try:
-        if args.images_only:
+        if args.single_image:
+            if args.images_only or args.first_frame is not None or args.last_frame is not None or args.resolution is not None:
+                raise ValueError("--single-image 不能与 --images-only、--first-frame、--last-frame 或 --resolution 同时使用")
+            if len(args.media) != 1:
+                raise ValueError(f"--single-image 须且仅须传入 1 张本地图片，当前传入 {len(args.media)} 份")
+            output = prepare_single_image(args.media[0])
+        elif args.images_only:
             if args.first_frame is not None or args.last_frame is not None or args.resolution is not None:
                 raise ValueError("--images-only 不能与 --first-frame、--last-frame 或 --resolution 同时使用")
             output = prepare_images_only(args.media)

@@ -165,6 +165,52 @@ class TestPrepareReferences(unittest.TestCase):
             prepare_references.main(["--images-only", "--first-frame", str(self.png), str(self.jpg)])
         self.assertEqual(exit_ctx.exception.code, 1)
 
+    def test_prepare_single_image_for_community_img2img(self) -> None:
+        calls: list[tuple[Path, str, str | None]] = []
+
+        def fake_upload(path: Path, filename: str, content_type: str | None = None) -> dict:
+            calls.append((path, filename, content_type))
+            return {"displayUrl": f"https://workspace.tusiassets.com/workspace/{filename}"}
+
+        out = prepare_references.prepare_single_image(self.webp, upload_fn=fake_upload)
+        self.assertEqual(out["mimeType"], "image/webp")
+        self.assertTrue(out["url"].endswith(".webp"))
+        self.assertEqual(calls[0][2], "image/webp")
+
+        # 拒绝非图片
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_single_image(self.mp4, upload_fn=fake_upload)
+        with self.assertRaises(ValueError):
+            prepare_references.prepare_single_image(self.wav, upload_fn=fake_upload)
+
+        # CLI 仅接受精确 1 张图，且拒绝冲突标志
+        for bad_argv in (
+            ["--single-image"],
+            ["--single-image", str(self.png), str(self.jpg)],
+            ["--single-image", "--images-only", str(self.png)],
+            ["--single-image", "--resolution", "480p", str(self.png)],
+        ):
+            with self.assertRaises(SystemExit) as exit_ctx:
+                prepare_references.main(bad_argv)
+            self.assertEqual(exit_ctx.exception.code, 1)
+
+
+class TestPublicDocsHygiene(unittest.TestCase):
+    def test_docs_reference_33_tools_and_zero_internal_leaks(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for rel in ("README.md", "README_CN.md", "skills/tensorart-generate/SKILL.md"):
+            text = (root / rel).read_text(encoding="utf-8")
+            self.assertIn("community_text2image", text)
+            self.assertIn("community_img2img", text)
+            for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_"):
+                if forbidden in ("ak_tusi_", "ak_tensor_"):
+                    # 仅允许文档前缀表里出现 9 字符前缀，严禁出现真实长 Key
+                    self.assertNotRegex(text, r"ak_(?:tusi|tensor)_[A-Za-z0-9_-]{12,}")
+                else:
+                    self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
+        self.assertIn("33 generation tools", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("33 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
     def test_quote_passthrough_error_and_detail(self) -> None:
