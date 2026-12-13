@@ -152,12 +152,12 @@ All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and us
      - `mode`: `"NORMAL"` (allowed: `"NORMAL"`, `"FAST"`, `"PIKA_FLEX"`)
      - `resolution`: `"480p"` (allowed: `"480p"`, `"768p"`, `"1080p"`)
      - `aspectRatio`: `"16:9"` (allowed: `"9:16"`, `"2:3"`, `"3:4"`, `"1:1"`, `"4:3"`, `"3:2"`, `"16:9"`, `"21:9"`)
-     - `duration`: `8` integer seconds (`NORMAL`/`FAST`/`1080p`: `4–15`; `PIKA_FLEX`: only `5`, `10`, `15`)
+     - `duration`: Use whole seconds from `5–15` for `PIKA_FLEX` and `4–15` for `NORMAL`, `FAST`, or `1080p`. All modes default to `8` seconds when omitted.
      - `steps`: `15` in `NORMAL` 480p/768p (`1–25`, step 1); fixed in other modes (`FAST` REF2V = `4`, `FAST` Base = `8`, `PIKA_FLEX` = `6`, `1080p` = `10`)
      - `loras`: `[]` (0–3 items: `{"modelId": "<versionIdString>", "weight": 0.8}`, optional `weight` in `[-2, 2]` defaulting to `0.8`, optional `"modelFileId"` only when disambiguating multi-file versions). Always pass 64-bit IDs as JSON strings.
    - Fixed engine parameters (display as facts only, never pass in `options`): `24 fps`, `CFG=1`, no `negativePrompt`, no `seed`, no Sol sparse switch.
-   - When the user asks what options are available, list all supported values/ranges/steps clearly. Explicit user overrides always win (e.g. an explicit `4s` request quotes and runs as `4s`).
-   - **Never silently drop or clamp incompatible combinations**: explain the conflict and ask the user to choose (for example: `PIKA_FLEX` cannot use the 8s default and requires `5`/`10`/`15`; `1080p` cannot be combined with `FAST` or `PIKA_FLEX`; custom `steps` cannot be passed in fixed-step modes; invalid, inaccessible, or duplicate acceleration LoRAs must be reported, not silently removed).
+   - When the user asks what options are available, list all supported values/ranges/steps clearly. Use the same requested duration for the quote and task creation. For example, keep a `7s` Flex request at `7s`.
+   - **Never silently drop or clamp incompatible combinations**: explain the conflict and ask the user to choose (for example: a 4s request conflicts with `PIKA_FLEX`, and `1080p` conflicts with `FAST` or `PIKA_FLEX`). Report incompatible steps and invalid, inaccessible, or duplicate acceleration LoRAs.
 
 4. **Quote, confirm, create, and poll**:
    - Call `python3 scripts/quote_task.py TOOL INPUTS_JSON`.

@@ -44,7 +44,7 @@ All MiniMax-H3 video tools render at **24 fps** and round frame counts onto the 
 |-------------------|----------|-------|-------|
 | `NORMAL` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | `1–25` (default `15`) | Full quality; supports custom `steps` |
 | `FAST` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | Fixed (`4` for REF2VIDEO, `8` for TXT2VIDEO / IMG2VIDEO) | Faster generation; cannot be combined with `1080p` |
-| `PIKA_FLEX` (`480p` / `768p`) | `5s`, `10s`, or `15s` only | Fixed (`6`) | Requires explicit `5`/`10`/`15` duration; cannot be combined with `1080p` |
+| `PIKA_FLEX` (`480p` / `768p`) | `5–15s` (whole seconds, default `8s`) | Fixed (`6`) | Incompatible with `1080p` |
 | `1080p` SelfLift (`NORMAL` only) | `4–15s` (integer, default `8s`) | Fixed (`10`) | Native `1080p` upscaled output; with reference video, limited to 1 video + up to 1 image and no audio |
 
 - **Aspect ratios:** `9:16`, `2:3`, `3:4`, `1:1`, `4:3`, `3:2`, `16:9`, `21:9`.
@@ -89,7 +89,7 @@ Once installed, prompt your AI Agent in plain language:
    > "Edit `./portrait.png` (`<image1>`) using lighting from `./sunset.jpg` (`<image2>`) with `image_edit_qwen_image_21` at `2MP` and 30 steps. Quote the exact credits and final canvas size before submitting."
 
 4. **MiniMax-H3 Video with Mode & Resolution**
-   > "Generate a 5-second `PIKA_FLEX` video at 480p 16:9 with MiniMax-H3 showing a paper boat sailing down a sunlit forest stream. Quote the cost first and wait for my confirmation."
+   > "Generate a 7-second `PIKA_FLEX` video at 480p 16:9 with MiniMax-H3 showing a paper boat sailing down a sunlit forest stream. Quote the cost first and wait for my confirmation."
 
 5. **MiniMax-H3 Multimodal Reference-to-Video**
    > "Use `reference2video_minimax_h3` with `./hero.png`, `./camera_move.mov`, and `./bgm.wav`. Describe `<Picture 1>` walking through a glowing library following `<Video 1>` camera motion synced to `<Audio 1>`. Quote first before running."
@@ -160,7 +160,7 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 # 4a. Request a read-only quote for a MiniMax-H3 video tool (0 credits)
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]'
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]'
 
 # 4b. Request a read-only quote for image_edit_qwen_image_21 (0 credits)
 python3 skills/tensorart-generate/scripts/quote_task.py \
@@ -175,7 +175,7 @@ python3 skills/tensorart-generate/scripts/quote_task.py \
 # 5a. Submit a quoted task using the exact confirmation token from quote_task.py
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]' \
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
 # 5b. Submit a preset image tool with optional sampler/scheduler options (no quote required)

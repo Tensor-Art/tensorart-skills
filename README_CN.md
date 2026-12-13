@@ -44,7 +44,7 @@
 |---------------|------|---------------------|------|
 | `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 标准质量档，支持自定义步数 |
 | `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 加速档；不可与 `1080p` 同时开启 |
-| `PIKA_FLEX`（`480p` / `768p`） | 仅支持 `5s`、`10s`、`15s` | 固定（`6`） | 须显式指定 `5`/`10`/`15` 秒；不可与 `1080p` 同时开启 |
+| `PIKA_FLEX`（`480p` / `768p`） | `5–15s` 整数（默认 `8s`） | 固定（`6`） | 不可与 `1080p` 同时开启 |
 | `1080p` SelfLift（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | 原生高清单档；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
 
 - **画幅比例：** `9:16`、`2:3`、`3:4`、`1:1`、`4:3`、`3:2`、`16:9`、`21:9`。
@@ -89,7 +89,7 @@ chmod 600 ~/.tensor_access_key
    > “用 `image_edit_qwen_image_21` 把 `./portrait.png`（`<image1>`）融合进 `./sunset.jpg`（`<image2>`）的落日光影里，分辨率选 `2MP`、30 步，先给我看准确积分与最终画布尺寸再提交。”
 
 4. **指定档位与清晰度的 MiniMax-H3 视频**
-   > “用 MiniMax-H3 生成一条 5 秒 `PIKA_FLEX` 480p 16:9 视频：阳光森林溪流里一只纸船缓缓漂过。先给我询价，等我确认后再提交。”
+   > “用 MiniMax-H3 生成一条 7 秒 `PIKA_FLEX` 480p 16:9 视频：阳光森林溪流里一只纸船缓缓漂过。先给我询价，等我确认后再提交。”
 
 5. **MiniMax-H3 多模态参考生视频**
    > “用 `reference2video_minimax_h3` 传入 `./hero.png`、`./camera_move.mov` 和 `./bgm.wav`，让 `<Picture 1>` 在发光图书馆里按 `<Video 1>` 的运镜行走并配合 `<Audio 1>` 节奏，先报价再生成。”
@@ -160,7 +160,7 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 # 4a. 为 MiniMax-H3 视频工具发起只读询价（消耗 0 积分）
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]'
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]'
 
 # 4b. 为 image_edit_qwen_image_21 发起只读询价（消耗 0 积分）
 python3 skills/tensorart-generate/scripts/quote_task.py \
@@ -175,7 +175,7 @@ python3 skills/tensorart-generate/scripts/quote_task.py \
 # 5a. 携带 quote_task.py 返回的确认标识提交动态询价任务
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":5}}]' \
+  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
 # 5b. 提交支持可选采样参数的预设生图工具（免询价一步直出）

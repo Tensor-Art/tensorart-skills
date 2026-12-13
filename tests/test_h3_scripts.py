@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "skills" / "tensorart-generate" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import create_task  # noqa: E402
 import prepare_references  # noqa: E402
 import query_task  # noqa: E402
 import quote_task  # noqa: E402
@@ -213,12 +216,29 @@ class TestPublicDocsHygiene(unittest.TestCase):
 
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
+    def test_flex_quote_and_creation_keep_duration(self) -> None:
+        """报价和确认建单必须保留 Flex 时长，省略时由服务端提供默认值。"""
+        tool = "text2video_minimax_h3"
+        for duration in (None, 7, 14):
+            options = {"mode": "PIKA_FLEX"}
+            if duration is not None:
+                options["duration"] = duration
+            inputs = [{"type": "STRING", "value": "hi"}, {"type": "OBJECT", "value": options}]
+            payload = {"toolName": tool, "inputs": json.loads(json.dumps(inputs))}
+            post = Mock(return_value={"code": 0, "data": {"credits": 12, "confirmation": "abc"}})
+            quote = quote_task.quote_task(tool, inputs, post_fn=post)
+            post.assert_called_once_with("task/quote", payload)
+            with patch.object(create_task, "api_post") as create, patch("builtins.print"):
+                create.return_value = {"code": 0, "data": {"task": {"id": "123", "status": "WAITING"}}}
+                create_task.main([tool, json.dumps(inputs), "--confirmed-quote", quote["confirmation"]])
+                create.assert_called_once_with("task", {**payload, "confirmedQuote": "abc"})
+
     def test_quote_passthrough_error_and_detail(self) -> None:
         with self.assertRaises(RuntimeError) as ctx:
             quote_task.quote_task(
                 "text2video_minimax_h3",
                 [],
-                post_fn=lambda path, body: {"code": "10001", "message": "PIKA_FLEX only supports 5, 10, or 15 seconds"},
+                post_fn=lambda path, body: {"code": "10001", "message": "PIKA_FLEX options.duration must be an integer between 5 and 15 seconds, got 4"},
             )
         self.assertIn("PIKA_FLEX", str(ctx.exception))
 
