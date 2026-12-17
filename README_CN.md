@@ -20,14 +20,14 @@
 
 ## 支持的能力与模型
 
-线上目录当前提供 **33 项工具**，涵盖文生图、图像编辑、社区底模自定义工作流与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
+线上目录当前提供 **35 项工具**，涵盖文生图、图像编辑、社区底模自定义工作流与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
 
-- **文生图：** `Krea 2`（`text2image_krea_2`）、`MiniMax-H3-Image`、`Qwen-Image 2.1`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
-  - **可选采样器与调度器控制：** 6 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
+- **文生图：** `Krea 2`（`text2image_krea_2`）、`Qwen-Image 2.1 Turbo`（`text2image_qwen_image_21_turbo`，8 步加速版约 `0.8` 积分）、`Qwen-Image 2.1`、`MiniMax-H3-Image`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
+  - **可选采样器与调度器控制：** 7 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_qwen_image_21_turbo`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
 - **社区底模通用工具（强制先询价）：**
   - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的自托管社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者 `suggest_*` 推荐 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler` 与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
 - **图像编辑与工具：**
-  - **`image_edit_qwen_image_21`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
+  - **`image_edit_qwen_image_21` 与 `image_edit_qwen_image_21_turbo`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`；标准版默认 `25` 步 `euler`/`simple` 约 `3` 积分，Turbo 版默认 `8` 步 `dpmpp_sde_gpu`/`linear_quadratic` 约 `1.2` 积分）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
   - 风格迁移、角色换装与画质增强等实用工具。
 - **视频生成：**
   - **MiniMax-H3 全模式**（3 个独立工具）：
@@ -100,7 +100,7 @@ Agent 按以下 5 个步骤协作完成一次生成：
 
 1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
 2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合（`--single-image` 适用于 `community_img2img` 单图、`--images-only` 适用于 1–10 张编辑图片、`--first-frame`/`--last-frame` 适用于图生视频、默认模式适用于 H3 多模态参考）以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
-3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`community_text2image` 与 `community_img2img` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
+3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image` 与 `community_img2img` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
 5. **下载结果（`download_result.py`）** — 将生成的图片或 MP4 视频保存到本地并展示实际扣费明细。
 
