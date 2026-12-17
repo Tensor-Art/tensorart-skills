@@ -199,20 +199,22 @@ class TestPrepareReferences(unittest.TestCase):
 
 
 class TestPublicDocsHygiene(unittest.TestCase):
-    def test_docs_reference_33_tools_and_zero_internal_leaks(self) -> None:
+    def test_docs_reference_35_tools_and_zero_internal_leaks(self) -> None:
         root = Path(__file__).resolve().parents[1]
         for rel in ("README.md", "README_CN.md", "skills/tensorart-generate/SKILL.md"):
             text = (root / rel).read_text(encoding="utf-8")
             self.assertIn("community_text2image", text)
             self.assertIn("community_img2img", text)
+            self.assertIn("text2image_qwen_image_21_turbo", text)
+            self.assertIn("image_edit_qwen_image_21_turbo", text)
             for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_"):
                 if forbidden in ("ak_tusi_", "ak_tensor_"):
                     # 仅允许文档前缀表里出现 9 字符前缀，严禁出现真实长 Key
                     self.assertNotRegex(text, r"ak_(?:tusi|tensor)_[A-Za-z0-9_-]{12,}")
                 else:
                     self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
-        self.assertIn("33 generation tools", (root / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("33 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+        self.assertIn("35 generation tools", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("35 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
 
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
@@ -273,6 +275,30 @@ class TestQuoteAndQueryScripts(unittest.TestCase):
         self.assertEqual(img_quote["imageDetail"]["width"], 1440)
         self.assertEqual(img_quote["imageDetail"]["height"], 704)
         self.assertEqual(img_quote["confirmation"], "img-conf-sha256")
+
+        turbo_quote = quote_task.quote_task(
+            "image_edit_qwen_image_21_turbo",
+            [{"type": "STRING", "value": "edit <image1>"}],
+            post_fn=lambda path, body: {
+                "code": 0,
+                "data": {
+                    "credits": 1.2,
+                    "confirmation": "turbo-conf-sha256",
+                    "imageDetail": {
+                        "taskType": "IMAGE_EDIT",
+                        "baseModelFamily": "Qwen-Image-2.1",
+                        "steps": 8,
+                        "sampler": "dpmpp_sde_gpu",
+                        "scheduler": "linear_quadratic",
+                        "defaultsSource": "model_suggest",
+                    },
+                },
+            },
+        )
+        self.assertEqual(turbo_quote["credits"], 1.2)
+        self.assertEqual(turbo_quote["imageDetail"]["steps"], 8)
+        self.assertEqual(turbo_quote["imageDetail"]["sampler"], "dpmpp_sde_gpu")
+        self.assertEqual(turbo_quote["imageDetail"]["defaultsSource"], "model_suggest")
 
     def test_query_task_args_and_empty_result(self) -> None:
         parsed = query_task.parse_args(["12345", "--poll", "--max-attempts", "150", "--interval", "5"])

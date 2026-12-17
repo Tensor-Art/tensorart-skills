@@ -82,9 +82,10 @@ Use **`displayUrl`** (if non-empty) or `accessUrl` as the file value in the task
 
 ### Preset Open Image Tools Optional `options` (One-Step, No Quote Required)
 
-Six open-model preset image tools accept an **optional trailing `OBJECT` `options`** input (omitting it or passing `{}` keeps default settings and full backward compatibility):
+Seven open-model preset image tools accept an **optional trailing `OBJECT` `options`** input (omitting it or passing `{}` keeps default settings and full backward compatibility):
 - `text2image_krea_2` (`KREA_2` official `Krea-2 / Turbo`, 8 steps, CFG 1; supports `sampler`, `scheduler`, `negativePrompt`, `seed`, and `modelSamplingShift` in `0..3`)
-- `text2image_qwen_image_21` (`Qwen-Image-2.1`, 25 steps, CFG 1; supports `sampler`, `scheduler`, `seed`; **rejects non-empty `negativePrompt`** because CFG=1 has no negative branch)
+- `text2image_qwen_image_21` (`Qwen-Image-2.1`, 25 steps, CFG 1, default `euler`/`simple`; supports `sampler`, `scheduler`, `seed`; **rejects non-empty `negativePrompt`** because CFG=1 has no negative branch)
+- `text2image_qwen_image_21_turbo` (`Qwen-Image 2.1 Turbo`, 8 steps, CFG 1, default `dpmpp_sde_gpu`/`linear_quadratic`, ~0.8 credits at `1024×1024`; supports `sampler`, `scheduler`, `seed`; **rejects non-empty `negativePrompt`**)
 - `text2image_moss_image_sft` (`MOSS-Image-SFT`, 25 steps, CFG 2.5; supports 7 MOSS samplers, 5 MOSS schedulers, `negativePrompt`, `seed`, and `mossSamplingShift` in `1..10`)
 - `anime_lab_wai_illustrious` (`Illustrious`), `oc_character_illustration` (`Illustrious`), and `photoreal_studio_z_image` (`Z-Image-Turbo`) (support `sampler`, `scheduler`, `negativePrompt`, `seed`)
 
@@ -93,24 +94,24 @@ Six open-model preset image tools accept an **optional trailing `OBJECT` `option
 - Samplers and schedulers are validated strictly per base-model family (DiT 22×8 excludes `euler_dy`/`euler_smea_dy`; MOSS uses its 7×5 set; `lcm` requires `steps <= 8` and `cfgScale <= 2`). Check the live `schema` returned by `list_tools.py` for the exact allowed enum values.
 - `text2image_minimax_h3_image` locks `euler`/`simple` and does not accept sampling overrides.
 
-### Qwen-Image 2.1 Image Editing (`image_edit_qwen_image_21`)
+### Qwen-Image 2.1 Image Editing (`image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`)
 
-`image_edit_qwen_image_21` edits or composes **1 to 10 ordered images** and **requires an explicit quote (`quote_task.py`) and user confirmation (`--confirmed-quote`)** before creating a task:
+`image_edit_qwen_image_21` (standard 25-step `Qwen-Image 2.1`, default `euler`/`simple`, ~3 credits at `1MP`) and `image_edit_qwen_image_21_turbo` (fast 8-step `Qwen-Image 2.1 Turbo`, default `dpmpp_sde_gpu`/`linear_quadratic`, ~1.2 credits at `1MP`) edit or compose **1 to 10 ordered images** and **require an explicit quote (`quote_task.py`) and user confirmation (`--confirmed-quote`)** before creating a task:
 
 1. **Prepare 1–10 ordered images**:
    - Run `python3 scripts/prepare_references.py --images-only IMG1.png [IMG2.jpg ...]` in the exact order requested. It validates PNG/JPEG/WEBP headers (≤ 20 MB each), rejects non-image files, uploads under unique names, and outputs the ordered `ARRAY` input (`[{"url": "...", "mimeType": "..."}]`).
    - With multiple images, you may reference them in the prompt via 1-based tags `<image1>`, `<image2>`, …, `<imageN>`. Never reference an index larger than the number of provided images.
-2. **Optional `options` object** (omit or pass `{}` for defaults):
-   - `resolution`: `"1MP"` (default, ~3 credits at 25 steps), `"2MP"`, or `"4MP"`. The final output canvas preserves Image 1's aspect ratio (EXIF-corrected) snapped onto the 32-pixel grid.
-   - `steps`: `1–60` integer (default `25`; higher step counts may require a VIP account).
+2. **Optional `options` object** (omit or pass `{}` for tool defaults):
+   - `resolution`: `"1MP"` (default, ~3 credits on `image_edit_qwen_image_21` or ~1.2 credits on `image_edit_qwen_image_21_turbo`), `"2MP"`, or `"4MP"`. The final output canvas preserves Image 1's aspect ratio (EXIF-corrected) snapped onto the 32-pixel grid.
+   - `steps`: `1–60` integer (default `25` on standard, `8` on Turbo; higher step counts may require a VIP account).
    - `cfgScale`: `1–4` number (default `1`).
-   - `sampler`: 22 DiT samplers (default `"euler"`); `scheduler`: 8 image schedulers (default `"simple"`). If `sampler="lcm"`, `steps <= 8` and `cfgScale <= 2` are required.
+   - `sampler`: 22 DiT samplers (default `"euler"` on standard, `"dpmpp_sde_gpu"` on Turbo); `scheduler`: 8 image schedulers (default `"simple"` on standard, `"linear_quadratic"` on Turbo). If `sampler="lcm"`, `steps <= 8` and `cfgScale <= 2` are required.
    - `seed`: `-1` (random, default) or non-negative integer.
    - `loras`: `0–6` `Qwen-Image-2.1` LoRAs (`{"modelId": "<versionIdString>", "weight": 0.8}`, weight in `[-2, 2]`, optional `"modelFileId"` for multi-file versions). Always pass 64-bit IDs as JSON strings.
 3. **Quote, confirm, and create**:
-   - Call `python3 scripts/quote_task.py "image_edit_qwen_image_21" INPUTS_JSON`.
-   - Show the user `credits` and `imageDetail` (`width×height` after Image 1 aspect-ratio grid snapping, `steps`, `cfgScale`, `sampler`, `scheduler`, `inputImageCount`, and any resolved `loras`).
-   - After user confirmation, call `python3 scripts/create_task.py "image_edit_qwen_image_21" INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any edit to prompt, images, image order, or options requires re-quoting.
+   - Call `python3 scripts/quote_task.py TOOL INPUTS_JSON` (where `TOOL` is `"image_edit_qwen_image_21"` or `"image_edit_qwen_image_21_turbo"`).
+   - Show the user `credits` and `imageDetail` (`width×height` after Image 1 aspect-ratio grid snapping, `steps`, `cfgScale`, `sampler`, `scheduler`, `defaultsSource`, `inputImageCount`, and any resolved `loras`).
+   - After user confirmation, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any edit to prompt, images, image order, or options requires re-quoting.
 
 ### Community Checkpoint Tools (`community_text2image`, `community_img2img`)
 
@@ -121,7 +122,7 @@ Use `community_text2image` (`TXT2IMG`) and `community_img2img` (`IMG2IMG`) when 
    - `community_img2img`: `[prompt (STRING), checkpointModelId (STRING), image (OBJECT), options? (OBJECT)]`.
    - Always pass 64-bit `checkpointModelId`, `checkpointModelFileId`, and `loras[].modelId` as **JSON strings** (never raw JSON numbers above `2^53 - 1`).
    - `checkpointModelId` must be a published self-hosted **CHECKPOINT** (not a LoRA, video model, or managed fixed-recipe model). Put LoRAs in `options.loras`.
-   - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` instruction editing, use `image_edit_qwen_image_21` instead — `community_img2img` rejects `Qwen-Image-2.1` so `denoisingStrength` is never silently ignored.)
+   - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` instruction editing, use `image_edit_qwen_image_21` or `image_edit_qwen_image_21_turbo` instead — `community_img2img` rejects `Qwen-Image-2.1` so `denoisingStrength` is never silently ignored.)
 2. **Optional `options` & default resolution priority**:
    - Omit `options` or pass `{}` to automatically resolve **`explicit options` > valid author `suggest_*` metadata > family safe baseline** (`imageDetail.defaultsSource` reports `"explicit"`, `"model_suggest"`, or `"family_default"`).
    - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1`), `width` & `height` (default `1024×1024`, validated against family grid and pixel limits), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`), `modelSamplingShift` (`KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`MOSS-Image` `1–10`, default `5`).
@@ -181,7 +182,7 @@ The second argument is a JSON array string. **Each element corresponds to the in
 
 **Required vs. optional trailing `options` inputs:**
 - Every required positional input defined by the tool must have a **meaningful value** (never use placeholder values like `0`, `""`, `null`, `" "`)
-- Tools whose last input is an optional `OBJECT` `options` (MiniMax-H3 video tools, `image_edit_qwen_image_21`, `community_text2image`, `community_img2img`, and the 6 open preset image tools) may omit that trailing `options` element or pass `{}` to use defaults
+- Tools whose last input is an optional `OBJECT` `options` (MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and the 7 open preset image tools) may omit that trailing `options` element or pass `{}` to use defaults
 - For dimensions (width/height): choose reasonable values (e.g. 512–1024 for images, 480–720 for video)
 - For count: default to `1`
 - For prompt/description fields: generate specific text based on the user's intent
