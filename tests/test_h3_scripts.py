@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,6 +15,7 @@ from unittest.mock import Mock, patch
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "skills" / "tensorart-generate" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import _api  # noqa: E402
 import create_task  # noqa: E402
 import prepare_references  # noqa: E402
 import query_task  # noqa: E402
@@ -207,6 +210,8 @@ class TestPublicDocsHygiene(unittest.TestCase):
             self.assertIn("community_img2img", text)
             self.assertIn("text2image_qwen_image_21_turbo", text)
             self.assertIn("image_edit_qwen_image_21_turbo", text)
+            self.assertIn("background_remover", text)
+            self.assertIn("STRING", text)
             for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_"):
                 if forbidden in ("ak_tusi_", "ak_tensor_"):
                     # 仅允许文档前缀表里出现 9 字符前缀，严禁出现真实长 Key
@@ -308,6 +313,120 @@ class TestQuoteAndQueryScripts(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             query_task.query_once("12345", post_fn=lambda path, body: {"code": "0", "data": {"tasks": []}})
+
+
+class TestClientCompatibilityAndOutputs(unittest.TestCase):
+    def test_python38_annotations_and_cli_startup(self) -> None:
+        """含联合类型注解的脚本必须启用 __future__.annotations，且当前解释器下所有脚本可无导入错误启动。"""
+        for py_file in sorted(SCRIPTS_DIR.glob("*.py")):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            has_future_annotations = any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == "__future__"
+                and any(alias.name == "annotations" for alias in node.names)
+                for node in tree.body
+            )
+            uses_bitor_annotation = False
+            for node in ast.walk(tree):
+                ann_nodes = []
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if node.returns is not None:
+                        ann_nodes.append(node.returns)
+                    for arg in list(node.args.posonlyargs) + list(node.args.args) + list(node.args.kwonlyargs):
+                        if arg.annotation is not None:
+                            ann_nodes.append(arg.annotation)
+                    if node.args.vararg and node.args.vararg.annotation is not None:
+                        ann_nodes.append(node.args.vararg.annotation)
+                    if node.args.kwarg and node.args.kwarg.annotation is not None:
+                        ann_nodes.append(node.args.kwarg.annotation)
+                elif isinstance(node, ast.AnnAssign):
+                    ann_nodes.append(node.annotation)
+                for ann in ann_nodes:
+                    if any(isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.BitOr) for sub in ast.walk(ann)):
+                        uses_bitor_annotation = True
+                        break
+                if uses_bitor_annotation:
+                    break
+            if uses_bitor_annotation:
+                self.assertTrue(
+                    has_future_annotations,
+                    f"{py_file.name} 使用了 | 联合类型注解但缺少 from __future__ import annotations",
+                )
+
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": os.defpath}
+            probe = subprocess.run(
+                [sys.executable, "-I", "-B", "-c", 'import sys; sys.path.insert(0, sys.argv[1]); import _api; print("IMPORT_OK")', str(SCRIPTS_DIR)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(probe.returncode, 0, probe.stderr)
+            self.assertIn("IMPORT_OK", probe.stdout)
+
+            for script_name in ("create_task.py", "quote_task.py", "query_task.py", "upload_file.py", "download_result.py"):
+                cli = subprocess.run(
+                    [sys.executable, "-I", "-B", str(SCRIPTS_DIR / script_name)],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotIn("TypeError", cli.stderr, f"{script_name} 不应在导入期触发 TypeError: {cli.stderr}")
+                self.assertNotIn("SyntaxError", cli.stderr, f"{script_name} 不应触发 SyntaxError: {cli.stderr}")
+                self.assertNotEqual(cli.returncode, 0, f"{script_name} 无参调用应正常提示用法后退出")
+
+    def test_api_post_sends_explicit_user_agent(self) -> None:
+        """api_post 必须显式携带 TensorArt-Skills User-Agent，避免默认 urllib 头被上游拦截。"""
+        captured = {}
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self) -> bytes:
+                return json.dumps({"code": "0", "data": {"tools": []}}).encode("utf-8")
+
+        def fake_urlopen(req):
+            captured["req"] = req
+            return _FakeResp()
+
+        with patch.object(_api, "urlopen", side_effect=fake_urlopen):
+            res = _api.api_post("tool/list", {}, access_key="ak_tensor_dummy")
+        self.assertEqual(res["code"], "0")
+        req = captured["req"]
+        self.assertTrue(req.get_header("User-agent", "").startswith("TensorArt-Skills/"))
+        self.assertEqual(req.get_header("Content-type"), "application/json")
+        self.assertEqual(req.get_header("Echo-access-key"), "ak_tensor_dummy")
+
+    def test_query_task_preserves_string_urls_and_multi_outputs(self) -> None:
+        """query_once 须完整透传终态 STRING URL 媒体结果及单槽位多输出（如 background_remover）。"""
+        bg_task = query_task.query_once(
+            "999001",
+            post_fn=lambda path, body: {
+                "code": "0",
+                "data": {
+                    "tasks": [
+                        {
+                            "id": "999001",
+                            "status": "FINISH",
+                            "outputs": [
+                                {"type": "STRING", "value": "https://example.test/media/mask.png"},
+                                {"type": "STRING", "value": "https://example.test/media/subject.png"},
+                            ],
+                        }
+                    ]
+                },
+            },
+        )
+        self.assertEqual(bg_task["status"], "FINISH")
+        self.assertEqual(len(bg_task["outputs"]), 2)
+        self.assertEqual(bg_task["outputs"][0]["type"], "STRING")
+        self.assertEqual(bg_task["outputs"][1]["value"], "https://example.test/media/subject.png")
 
 
 if __name__ == "__main__":
