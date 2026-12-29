@@ -9,8 +9,9 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 API_HOSTS = {
-    "ak_tusi": "https://openapi.tusiart.cn/openworks/v1",
-    "ak_tensor": "https://openapi.tensor.art/openworks/v1",
+    "ak_tensorhub_": "https://api.tensorhub.art/openworks/v1",
+    "ak_tusi_": "https://openapi.tusiart.cn/openworks/v1",
+    "ak_tensor_": "https://openapi.tensor.art/openworks/v1",
 }
 DEFAULT_BASE_URL = "https://openapi.tensor.art/openworks/v1"
 
@@ -31,7 +32,8 @@ def get_access_key() -> str:
 
 
 def _get_base_url(access_key: str) -> str:
-    for prefix, url in API_HOSTS.items():
+    # 按最长前缀优先匹配，防止 ak_tensorhub_ 误匹配 ak_tensor_。
+    for prefix, url in sorted(API_HOSTS.items(), key=lambda item: len(item[0]), reverse=True):
         if access_key.startswith(prefix):
             return url
     return DEFAULT_BASE_URL

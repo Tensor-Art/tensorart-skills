@@ -27,14 +27,18 @@ The Access Key is stored in `~/.tensor_access_key`. All scripts read this file a
 
 If a script reports `~/.tensor_access_key not found`, **stop and tell the user:**
 
-> You haven't configured your TensorArt Access Key yet. Get one at:
-> https://tensor.art/settings/access-key
+> You haven't configured your Access Key yet. Get one from your site's account settings:
+> - **TensorArt (Global):** https://tensor.art/settings/access-key (`ak_tensor_`)
+> - **TensorHub:** https://tensorhub.art/settings/access-key (`ak_tensorhub_`)
+> - **Tusi / 吐司 (China):** https://tusi.cn/ (`ak_tusi_`)
 >
 > Then save it by running:
 > ```
 > echo "your-access-key" > ~/.tensor_access_key
 > ```
 > After that, re-run the generation command.
+
+Scripts route requests automatically by key prefix (`ak_tensor_` -> `https://openapi.tensor.art/openworks/v1`, `ak_tensorhub_` -> `https://api.tensorhub.art/openworks/v1`, `ak_tusi_` -> `https://openapi.tusiart.cn/openworks/v1`). Each key is strictly bound to its own site and credit pool (cross-site requests return HTTP `403`).
 
 ### Optional: Check Credit Balance (Read-Only, 0 Credits)
 
@@ -44,7 +48,7 @@ Before running a batch of jobs (or whenever the user asks how many credits remai
 cd ~/.claude/skills/tensorart-generate && python3 scripts/check_balance.py
 ```
 
-Returns JSON with `site`, `totalAvailableCredits`, `dailyCredits`, `dailyResetAt` (Unix epoch seconds, `0` if none), and `purchasedCredits`. Note that some models (such as main-site `Anima`) draw from `purchasedCredits` only; if credits are insufficient for a task, the API returns HTTP `402` (`Insufficient credits for this task.`).
+Returns JSON with `site` (`tensor` / `tensorhub` / `tusi`), `totalAvailableCredits`, `dailyCredits`, `dailyResetAt` (Unix epoch seconds, `0` if none), and `purchasedCredits`. Note that TensorArt and TensorHub use separate credit pools (`ak_tensor_` vs `ak_tensorhub_`), and some models (such as main-site `Anima`) draw from `purchasedCredits` only; if credits are insufficient for a task, the API returns HTTP `402` (`Insufficient credits for this task.`).
 
 ## Step 2: List Available Tools
 

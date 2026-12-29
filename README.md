@@ -2,15 +2,15 @@
 
 English | [简体中文](README_CN.md)
 
-Official AI Agent Skills for [TensorArt](https://tensor.art) / [吐司 (Tusi)](https://tusi.cn/) — give your AI Agent direct access to TensorArt's image and video generation models through zero-dependency Python scripts.
+Official AI Agent Skills for [TensorArt](https://tensor.art) / [TensorHub](https://tensorhub.art) / [吐司 (Tusi)](https://tusi.cn/) — give your AI Agent direct access to TensorArt's image and video generation models through zero-dependency Python scripts.
 
 ## Overview
 
-**tensorart-skills** connects AI Agents to the TensorArt / Tusi OpenAPI so they can discover available tools, validate and upload local media, preview exact credit quotes, submit generation jobs, poll long-running video tasks, and download finished assets locally.
+**tensorart-skills** connects AI Agents to the TensorArt / TensorHub / Tusi OpenAPI so they can discover available tools, validate and upload local media, preview exact credit quotes, submit generation jobs, poll long-running video tasks, and download finished assets locally.
 
 - **Works with any `SKILL.md`-compatible agent:** Claude Code, Codex, Cursor, Windsurf, Gemini CLI, and custom agent harnesses.
 - **Zero external Python dependencies:** Standard library only (`Python 3.8+`). Optional `ffprobe` / `ffmpeg` enables local duration checks and media trimming before upload.
-- **Automatic dual-site routing:** Automatically selects the matching TensorArt Global or Tusi China API endpoint from your Access Key prefix.
+- **Automatic three-site routing:** Automatically selects the matching TensorArt Global, TensorHub, or Tusi China API endpoint from your Access Key prefix, keeping each site's credit pool strictly isolated.
 
 ## Available Skills
 
@@ -61,20 +61,21 @@ Install the skill with the Skills CLI:
 npx skills add https://github.com/Tensor-Art/tensorart-skills --skill tensorart-generate
 ```
 
-Create an Access Key from your account settings on [TensorArt](https://tensor.art/settings/access-key) (Global) or [吐司 (Tusi)](https://tusi.cn/) (China), then save it locally with restricted permissions:
+Create an Access Key from your account settings on [TensorArt](https://tensor.art/settings/access-key) (Global), [TensorHub](https://tensorhub.art/settings/access-key), or [吐司 (Tusi)](https://tusi.cn/) (China), then save it locally with restricted permissions:
 
 ```bash
 echo "your-access-key" > ~/.tensor_access_key
 chmod 600 ~/.tensor_access_key
 ```
 
-### Dual-Site Automatic Routing
+### Three-Site Automatic Routing
 
-Scripts inspect the key prefix in `~/.tensor_access_key` and route API calls and media uploads automatically:
+Scripts inspect the key prefix in `~/.tensor_access_key` and route API calls and media uploads automatically (each key prefix is strictly bound to its matching site and credit pool; cross-site requests return HTTP `403`):
 
 | Key Prefix | Site | API Base URL |
 |------------|------|--------------|
 | `ak_tensor_` | TensorArt (Global) | `https://openapi.tensor.art/openworks/v1` |
+| `ak_tensorhub_` | TensorHub | `https://api.tensorhub.art/openworks/v1` |
 | `ak_tusi_` | 吐司 / Tusi (China) | `https://openapi.tusiart.cn/openworks/v1` |
 
 ## Quick Start
@@ -117,7 +118,7 @@ tensorart-skills/
 │   └── tensorart-generate/
 │       ├── SKILL.md
 │       └── scripts/
-│           ├── _api.py                  # Access Key loading, dual-site routing, HTTP helper
+│           ├── _api.py                  # Access Key loading, three-site routing, HTTP helper
 │           ├── check_balance.py         # Query read-only credit balance for the active site
 │           ├── list_tools.py            # Fetch live available tools and schemas
 │           ├── upload_file.py           # Upload a local file to platform storage

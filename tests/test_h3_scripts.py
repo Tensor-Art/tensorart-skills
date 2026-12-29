@@ -215,10 +215,12 @@ class TestPublicDocsHygiene(unittest.TestCase):
             self.assertIn("image_edit_qwen_image_21_turbo", text)
             self.assertIn("background_remover", text)
             self.assertIn("STRING", text)
-            for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_"):
-                if forbidden in ("ak_tusi_", "ak_tensor_"):
-                    # 仅允许文档前缀表里出现 9 字符前缀，严禁出现真实长 Key
-                    self.assertNotRegex(text, r"ak_(?:tusi|tensor)_[A-Za-z0-9_-]{12,}")
+            self.assertIn("ak_tensorhub_", text)
+            self.assertIn("https://api.tensorhub.art/openworks/v1", text)
+            for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_", "ak_tensorhub_"):
+                if forbidden in ("ak_tusi_", "ak_tensor_", "ak_tensorhub_"):
+                    # 仅允许文档前缀表里出现前缀标识，严禁出现真实长 Key
+                    self.assertNotRegex(text, r"ak_(?:tusi|tensor|tensorhub)_[A-Za-z0-9_-]{12,}")
                 else:
                     self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
         self.assertIn("36 generation tools", (root / "README.md").read_text(encoding="utf-8"))
@@ -402,9 +404,61 @@ class TestClientCompatibilityAndOutputs(unittest.TestCase):
             res = _api.api_post("tool/list", {}, access_key="ak_tensor_dummy")
         self.assertEqual(res["code"], "0")
         req = captured["req"]
-        self.assertTrue(req.get_header("User-agent", "").startswith("TensorArt-Skills/"))
+        self.assertEqual(req.get_header("User-agent", "").startswith("TensorArt-Skills/"), True)
         self.assertEqual(req.get_header("Content-type"), "application/json")
         self.assertEqual(req.get_header("Echo-access-key"), "ak_tensor_dummy")
+
+    def test_three_site_prefix_routing_never_confuses_tensorhub(self) -> None:
+        """ak_tensorhub_ 必须精确路由到 api.tensorhub.art，绝不能误命中 ak_tensor_。"""
+        self.assertEqual(
+            _api._get_base_url("ak_tensorhub_sample123"),
+            "https://api.tensorhub.art/openworks/v1",
+        )
+        self.assertEqual(
+            _api._get_base_url("ak_tensor_sample123"),
+            "https://openapi.tensor.art/openworks/v1",
+        )
+        self.assertEqual(
+            _api._get_base_url("ak_tusi_sample123"),
+            "https://openapi.tusiart.cn/openworks/v1",
+        )
+        # 无下划线旧式前缀不应误匹配新站点，回退默认站
+        self.assertEqual(
+            _api._get_base_url("ak_unknown_sample"),
+            "https://openapi.tensor.art/openworks/v1",
+        )
+
+        captured = {}
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self) -> bytes:
+                return json.dumps({
+                    "code": 0,
+                    "data": {
+                        "site": "tensorhub",
+                        "totalAvailableCredits": 95.5,
+                        "dailyCredits": 45.5,
+                        "dailyResetAt": 1799000000,
+                        "purchasedCredits": 50.0,
+                    },
+                }).encode("utf-8")
+
+        def fake_urlopen(req):
+            captured["url"] = req.full_url
+            captured["key"] = req.get_header("Echo-access-key")
+            return _FakeResp()
+
+        with patch.object(_api, "urlopen", side_effect=fake_urlopen):
+            res = _api.api_post("account/balance", {}, access_key="ak_tensorhub_dummy")
+        self.assertEqual(captured["url"], "https://api.tensorhub.art/openworks/v1/account/balance")
+        self.assertEqual(captured["key"], "ak_tensorhub_dummy")
+        self.assertEqual(res["data"]["site"], "tensorhub")
 
     def test_query_task_preserves_string_urls_and_multi_outputs(self) -> None:
         """query_once 须完整透传终态 STRING URL 媒体结果及单槽位多输出（如 background_remover）。"""

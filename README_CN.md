@@ -2,15 +2,15 @@
 
 [English](README.md) | 简体中文
 
-[TensorArt](https://tensor.art) / [吐司 (Tusi)](https://tusi.cn/) 官方 AI Agent 技能包——通过零第三方依赖的 Python 脚本，让你的 AI Agent 直接调用平台生图与生视频能力。
+[TensorArt](https://tensor.art) / [TensorHub](https://tensorhub.art) / [吐司 (Tusi)](https://tusi.cn/) 官方 AI Agent 技能包——通过零第三方依赖的 Python 脚本，让你的 AI Agent 直接调用平台生图与生视频能力。
 
 ## 简介
 
-**tensorart-skills** 将 AI Agent 与 TensorArt / 吐司 OpenAPI 打通，支持自动查询线上工具目录、校验并上传本地素材、发起只读积分询价、提交生成任务、轮询长视频进度以及下载成品到本地。
+**tensorart-skills** 将 AI Agent 与 TensorArt / TensorHub / 吐司 OpenAPI 打通，支持自动查询线上工具目录、校验并上传本地素材、发起只读积分询价、提交生成任务、轮询长视频进度以及下载成品到本地。
 
 - **多 Agent 通用：** 适用于 Claude Code、Codex、Cursor、Windsurf、Gemini CLI 以及所有兼容 `SKILL.md` 规范的 AI Agent。
 - **零外部 Python 依赖：** 仅依赖 Python 标准库（要求 `Python 3.8+`）；若本机安装了 `ffprobe` / `ffmpeg`，可在上传前自动检查音视频时长或按需裁剪。
-- **双站自动路由：** 根据 Access Key 前缀自动匹配国际站（TensorArt）或国内站（吐司），无需手动切换域名。
+- **三站自动路由：** 根据 Access Key 前缀自动匹配国际站（TensorArt）、TensorHub 或国内站（吐司），各站点算力池严格隔离，无需手动切换域名。
 
 ## 已提供技能
 
@@ -61,20 +61,21 @@
 npx skills add https://github.com/Tensor-Art/tensorart-skills --skill tensorart-generate
 ```
 
-在 [TensorArt（国际站）](https://tensor.art/settings/access-key) 或 [吐司 Tusi（国内站）](https://tusi.cn/) 个人设置中创建 Access Key，然后写入本地文件并收紧文件权限：
+在 [TensorArt（国际站）](https://tensor.art/settings/access-key)、[TensorHub](https://tensorhub.art/settings/access-key) 或 [吐司 Tusi（国内站）](https://tusi.cn/) 个人设置中创建 Access Key，然后写入本地文件并收紧文件权限：
 
 ```bash
 echo "your-access-key" > ~/.tensor_access_key
 chmod 600 ~/.tensor_access_key
 ```
 
-### 双站自动路由
+### 三站自动路由
 
-脚本会读取 `~/.tensor_access_key` 的前缀，自动切换对应站点的接口与上传路由：
+脚本会读取 `~/.tensor_access_key` 的前缀，自动切换对应站点的接口与上传路由（各前缀与对应域名和算力池严格绑定，跨站调用将返回 HTTP `403`）：
 
 | Key 前缀 | 对应站点 | OpenAPI 地址 |
 |----------|----------|--------------|
 | `ak_tensor_` | TensorArt（国际站） | `https://openapi.tensor.art/openworks/v1` |
+| `ak_tensorhub_` | TensorHub | `https://api.tensorhub.art/openworks/v1` |
 | `ak_tusi_` | 吐司 / Tusi（国内站） | `https://openapi.tusiart.cn/openworks/v1` |
 
 ## 快速上手示例
@@ -117,7 +118,7 @@ tensorart-skills/
 │   └── tensorart-generate/
 │       ├── SKILL.md
 │       └── scripts/
-│           ├── _api.py                  # Access Key 读取、双站自动路由与 HTTP 请求封装
+│           ├── _api.py                  # Access Key 读取、三站自动路由与 HTTP 请求封装
 │           ├── check_balance.py         # 查询当前站点只读算力余额（每日/永久余额拆分）
 │           ├── list_tools.py            # 获取线上可用工具与参数定义
 │           ├── upload_file.py           # 上传单个本地文件至平台存储
