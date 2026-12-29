@@ -22,7 +22,7 @@
 
 线上目录当前提供 **36 项工具**，涵盖文生图、图像编辑、社区底模自定义工作流与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
 
-- **只读余额查询（`check_balance.py`，消耗 0 积分）：** 批量生图前随时查询当前 Access Key 对应站点的 `totalAvailableCredits`、`dailyCredits`、`dailyResetAt` 与 `purchasedCredits`（余额不足建单返回 HTTP `402`）。
+- **只读余额查询（`check_balance.py`，消耗 0 积分）：** 批量生图前随时查询当前 Access Key 对应站点的 `totalAvailableCredits`、`dailyCredits`、`dailyResetAt`、`purchasedCredits` 与 `activityCredits`（余额不足建单返回 HTTP `402`）。
 - **文生图：** `Krea 2`（`text2image_krea_2`）、`Qwen-Image 2.1 Turbo`（`text2image_qwen_image_21_turbo`，8 步加速版约 `0.8` 积分）、`Qwen-Image 2.1`、`MiniMax-H3-Image`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
   - **可选采样器与调度器控制：** 7 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_qwen_image_21_turbo`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
 - **社区底模通用工具（强制先询价）：**

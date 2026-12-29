@@ -492,15 +492,17 @@ class TestClientCompatibilityAndOutputs(unittest.TestCase):
                 "code": 0,
                 "data": {
                     "site": "tensor",
-                    "totalAvailableCredits": 168.3,
+                    "totalAvailableCredits": 268.3,
                     "dailyCredits": 48.1,
                     "dailyResetAt": 1799000000,
                     "purchasedCredits": 120.2,
+                    "activityCredits": 100.0,
                 },
             }
         )
         self.assertEqual(bal["site"], "tensor")
-        self.assertEqual(bal["totalAvailableCredits"], 168.3)
+        self.assertEqual(bal["totalAvailableCredits"], 268.3)
+        self.assertEqual(bal["activityCredits"], 100.0)
 
         with self.assertRaises(RuntimeError) as err_ctx:
             check_balance.check_balance(post_fn=lambda path, body: {"code": "16", "message": "auth error"})

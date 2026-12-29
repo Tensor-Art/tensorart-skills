@@ -22,7 +22,7 @@ Official AI Agent Skills for [TensorArt](https://tensor.art) / [TensorHub](https
 
 The live catalog exposes **36 generation tools** across image generation, image editing, community checkpoint workflows, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
 
-- **Account Balance Check (`check_balance.py`, 0 credits):** Inspect `totalAvailableCredits`, `dailyCredits`, `dailyResetAt`, and `purchasedCredits` for the active Access Key's site before launching batches (insufficient balance on task submission returns HTTP `402`).
+- **Account Balance Check (`check_balance.py`, 0 credits):** Inspect `totalAvailableCredits`, `dailyCredits`, `dailyResetAt`, `purchasedCredits`, and `activityCredits` for the active Access Key's site before launching batches (insufficient balance on task submission returns HTTP `402`).
 - **Text-to-Image:** `Krea 2` (`text2image_krea_2`), `Qwen-Image 2.1 Turbo` (`text2image_qwen_image_21_turbo`, fast 8-step ~0.8 credits), `Qwen-Image 2.1`, `MiniMax-H3-Image`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
   - **Optional Sampler & Scheduler Controls:** Seven open preset image tools (`text2image_krea_2`, `text2image_qwen_image_21`, `text2image_qwen_image_21_turbo`, `text2image_moss_image_sft`, `anime_lab_wai_illustrious`, `oc_character_illustration`, `photoreal_studio_z_image`) accept an optional trailing `options` object (`sampler`, `scheduler`, `negativePrompt` where supported, `seed`, plus `modelSamplingShift` on Krea 2 and `mossSamplingShift` on MOSS-Image SFT) with zero extra quote step.
 - **Community Checkpoint Workflows (Quote-Required):**

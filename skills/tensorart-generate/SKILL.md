@@ -48,7 +48,7 @@ Before running a batch of jobs (or whenever the user asks how many credits remai
 cd ~/.claude/skills/tensorart-generate && python3 scripts/check_balance.py
 ```
 
-Returns JSON with `site` (`tensor` / `tensorhub` / `tusi`), `totalAvailableCredits`, `dailyCredits`, `dailyResetAt` (Unix epoch seconds, `0` if none), and `purchasedCredits`. Note that TensorArt and TensorHub use separate credit pools (`ak_tensor_` vs `ak_tensorhub_`), and some models (such as main-site `Anima`) draw from `purchasedCredits` only; if credits are insufficient for a task, the API returns HTTP `402` (`Insufficient credits for this task.`).
+Returns JSON with `site` (`tensor` / `tensorhub` / `tusi`), `totalAvailableCredits` (`dailyCredits + purchasedCredits + activityCredits`), `dailyCredits`, `dailyResetAt` (Unix epoch seconds, `0` if none), `purchasedCredits`, and `activityCredits` (site-specific limited-time event credits, spent before daily/purchased credits). Note that TensorArt and TensorHub use separate credit pools (`ak_tensor_` vs `ak_tensorhub_`), and some models (such as main-site `Anima`) draw from `purchasedCredits` only; if credits are insufficient for a task, the API returns HTTP `402` (`Insufficient credits for this task.`).
 
 ## Step 2: List Available Tools
 

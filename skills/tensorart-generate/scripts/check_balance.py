@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """查询当前 Access Key 对应站点的可用算力余额（只读操作，消耗 0 积分）。
 用法: python3 check_balance.py
-输出: JSON {"site": "...", "totalAvailableCredits": ..., "dailyCredits": ..., "dailyResetAt": ..., "purchasedCredits": ...}
+输出: JSON {"site": "...", "totalAvailableCredits": ..., "dailyCredits": ..., "dailyResetAt": ..., "purchasedCredits": ..., "activityCredits": ...}
 """
 
 from __future__ import annotations
