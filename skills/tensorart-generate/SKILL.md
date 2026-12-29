@@ -36,6 +36,16 @@ If a script reports `~/.tensor_access_key not found`, **stop and tell the user:*
 > ```
 > After that, re-run the generation command.
 
+### Optional: Check Credit Balance (Read-Only, 0 Credits)
+
+Before running a batch of jobs (or whenever the user asks how many credits remain), check the account's current spendable balance without spending credits:
+
+```bash
+cd ~/.claude/skills/tensorart-generate && python3 scripts/check_balance.py
+```
+
+Returns JSON with `site`, `totalAvailableCredits`, `dailyCredits`, `dailyResetAt` (Unix epoch seconds, `0` if none), and `purchasedCredits`. Note that some models (such as main-site `Anima`) draw from `purchasedCredits` only; if credits are insufficient for a task, the API returns HTTP `402` (`Insufficient credits for this task.`).
+
 ## Step 2: List Available Tools
 
 ```bash
@@ -113,23 +123,24 @@ Seven open-model preset image tools accept an **optional trailing `OBJECT` `opti
    - Show the user `credits` and `imageDetail` (`width×height` after Image 1 aspect-ratio grid snapping, `steps`, `cfgScale`, `sampler`, `scheduler`, `defaultsSource`, `inputImageCount`, and any resolved `loras`).
    - After user confirmation, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any edit to prompt, images, image order, or options requires re-quoting.
 
-### Community Checkpoint Tools (`community_text2image`, `community_img2img`)
+### Community Checkpoint Tools (`community_text2image`, `community_img2img`, `community_image_edit`)
 
-Use `community_text2image` (`TXT2IMG`) and `community_img2img` (`IMG2IMG`) when the user wants to select any published self-hosted community **Checkpoint by 64-bit model version ID** (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with optional compatible LoRAs and full parameter control. Both tools **require an explicit quote (`quote_task.py`) and user confirmation (`--confirmed-quote`)** before creating a task:
+Use `community_text2image` (`TXT2IMG`), `community_img2img` (`IMG2IMG`), and `community_image_edit` (`IMAGE_EDIT`) when the user wants to select any published self-hosted community **Checkpoint by 64-bit model version ID** (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1`, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with optional compatible LoRAs and full parameter control. All three tools **require an explicit quote (`quote_task.py`) and user confirmation (`--confirmed-quote`)** before creating a task:
 
 1. **Inputs**:
    - `community_text2image`: `[prompt (STRING), checkpointModelId (STRING), options? (OBJECT)]`.
    - `community_img2img`: `[prompt (STRING), checkpointModelId (STRING), image (OBJECT), options? (OBJECT)]`.
+   - `community_image_edit`: `[prompt (STRING), checkpointModelId (STRING), images (ARRAY 1..10), options? (OBJECT)]` — supports published self-hosted instruction-editing Checkpoints (`Qwen-Image-2.1` and `FLUX.3-Image-Klein` `Distilled` / `Base`) with 1–10 ordered images prepared via `prepare_references.py --images-only` (optional `<image1>..<imageN>` prompt tags).
    - Always pass 64-bit `checkpointModelId`, `checkpointModelFileId`, and `loras[].modelId` as **JSON strings** (never raw JSON numbers above `2^53 - 1`).
-   - `checkpointModelId` must be a published self-hosted **CHECKPOINT** (not a LoRA, video model, or managed fixed-recipe model). Put LoRAs in `options.loras`.
-   - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` instruction editing, use `image_edit_qwen_image_21` or `image_edit_qwen_image_21_turbo` instead — `community_img2img` rejects `Qwen-Image-2.1` so `denoisingStrength` is never silently ignored.)
+   - `checkpointModelId` must be a published self-hosted **CHECKPOINT** (not a LoRA, video model, or managed fixed-recipe model such as `Qwen-Image-Edit`). Put LoRAs in `options.loras`.
+   - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` community checkpoint editing, use `community_image_edit`, or use `image_edit_qwen_image_21` / `image_edit_qwen_image_21_turbo` for the official presets.)
 2. **Optional `options` & default resolution priority**:
    - Omit `options` or pass `{}` to automatically resolve **`explicit options` > valid author `suggest_*` metadata > family safe baseline** (`imageDetail.defaultsSource` reports `"explicit"`, `"model_suggest"`, or `"family_default"`).
-   - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1`), `width` & `height` (default `1024×1024`, validated against family grid and pixel limits), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`), `modelSamplingShift` (`KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`MOSS-Image` `1–10`, default `5`).
+   - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1` or `FLUX.3-Image-Klein` Distilled), `resolution` (`community_image_edit` only: `"1MP"` default / `"2MP"` / `"4MP"`, EXIF-corrected aspect ratio snapped to family pixel grid; mutually exclusive with explicit `width`/`height`), `width` & `height` (default `1024×1024` on T2I/I2I; must be passed together on `community_image_edit` when overriding `resolution`), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5, `FLUX.3-Image-Klein` locked `euler`/`simple`), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`, exact `Qwen-Image-2.1`, or matching `FLUX.3-Image-Klein` variant), `modelSamplingShift` (`community_text2image`/`community_img2img`: `KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`community_text2image`/`community_img2img`: `MOSS-Image` `1–10`, default `5`).
 3. **Quote, confirm, and create**:
-   - Call `python3 scripts/quote_task.py "community_text2image" INPUTS_JSON` (or `"community_img2img"`).
-   - Show the user `credits` and `imageDetail` (`checkpoint` name/ID/fileId, `baseModelFamily`, `defaultsSource`, `width×height`, `steps`, `cfgScale`, `sampler`, `scheduler`, `denoisingStrength` for img2img, and resolved `loras`).
-   - After user confirmation, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any change to prompt, checkpoint, image, options (including `denoisingStrength` or sampling shift), or LoRAs requires re-quoting.
+   - Call `python3 scripts/quote_task.py "community_text2image" INPUTS_JSON` (or `"community_img2img"` / `"community_image_edit"`).
+   - Show the user `credits` and `imageDetail` (`checkpoint` name/ID/fileId, `baseModelFamily`, `defaultsSource`, `width×height`, `steps`, `cfgScale`, `sampler`, `scheduler`, `denoisingStrength` for img2img, `inputImageCount` for edit, and resolved `loras`).
+   - After user confirmation, call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs. Any change to prompt, checkpoint, images, image order, options, or LoRAs requires re-quoting.
 
 ### MiniMax-H3 Video Tools (`text2video_minimax_h3`, `image2video_minimax_h3`, `reference2video_minimax_h3`)
 
@@ -182,7 +193,7 @@ The second argument is a JSON array string. **Each element corresponds to the in
 
 **Required vs. optional trailing `options` inputs:**
 - Every required positional input defined by the tool must have a **meaningful value** (never use placeholder values like `0`, `""`, `null`, `" "`)
-- Tools whose last input is an optional `OBJECT` `options` (MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and the 7 open preset image tools) may omit that trailing `options` element or pass `{}` to use defaults
+- Tools whose last input is an optional `OBJECT` `options` (MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, `community_image_edit`, and the 7 open preset image tools) may omit that trailing `options` element or pass `{}` to use defaults
 - For dimensions (width/height): choose reasonable values (e.g. 512–1024 for images, 480–720 for video)
 - For count: default to `1`
 - For prompt/description fields: generate specific text based on the user's intent

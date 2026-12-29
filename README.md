@@ -16,16 +16,18 @@ Official AI Agent Skills for [TensorArt](https://tensor.art) / [吐司 (Tusi)](h
 
 | Skill | Description |
 |-------|-------------|
-| **tensorart-generate** | Discover live generation tools, upload images/videos/audio, quote and confirm dynamic image/video tasks (MiniMax-H3 video, Qwen-Image 2.1 editing, and community Checkpoint T2I/I2I), tune optional samplers/schedulers, submit jobs, poll long tasks, and download results |
+| **tensorart-generate** | Check account credit balance, discover live generation tools, upload images/videos/audio, quote and confirm dynamic image/video tasks (MiniMax-H3 video, Qwen-Image 2.1 editing, and community Checkpoint T2I/I2I/Image-Edit), tune optional samplers/schedulers, submit jobs, poll long tasks, and download results |
 
 ## Capabilities
 
-The live catalog exposes **35 generation tools** across image generation, image editing, community checkpoint workflows, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
+The live catalog exposes **36 generation tools** across image generation, image editing, community checkpoint workflows, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
 
+- **Account Balance Check (`check_balance.py`, 0 credits):** Inspect `totalAvailableCredits`, `dailyCredits`, `dailyResetAt`, and `purchasedCredits` for the active Access Key's site before launching batches (insufficient balance on task submission returns HTTP `402`).
 - **Text-to-Image:** `Krea 2` (`text2image_krea_2`), `Qwen-Image 2.1 Turbo` (`text2image_qwen_image_21_turbo`, fast 8-step ~0.8 credits), `Qwen-Image 2.1`, `MiniMax-H3-Image`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
   - **Optional Sampler & Scheduler Controls:** Seven open preset image tools (`text2image_krea_2`, `text2image_qwen_image_21`, `text2image_qwen_image_21_turbo`, `text2image_moss_image_sft`, `anime_lab_wai_illustrious`, `oc_character_illustration`, `photoreal_studio_z_image`) accept an optional trailing `options` object (`sampler`, `scheduler`, `negativePrompt` where supported, `seed`, plus `modelSamplingShift` on Krea 2 and `mossSamplingShift` on MOSS-Image SFT) with zero extra quote step.
 - **Community Checkpoint Workflows (Quote-Required):**
   - **`community_text2image` & `community_img2img`:** Run any published self-hosted community Checkpoint by 64-bit `checkpointModelId` (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with automatic author `suggest_*` / family default resolution (`defaultsSource`), `0–6` compatible cross-family LoRAs, family-validated `sampler`/`scheduler`, custom `width`/`height`/`steps`/`cfgScale`, and `denoisingStrength` (`0.1–1.0`, default `0.75`) for image-to-image.
+  - **`community_image_edit`:** Multi-image instruction editing (`1–10` ordered images with optional `<image1>..<imageN>` tags) using any published self-hosted native editing Checkpoint (`Qwen-Image-2.1` and `FLUX.3-Image-Klein` `Distilled` / `Base`) by 64-bit `checkpointModelId`, with `1MP`/`2MP`/`4MP` EXIF-aware canvas budgets (or explicit `width`/`height`), author `suggest_*` resolution, and `0–6` compatible LoRAs.
 - **Image Editing & Utilities:**
   - **`image_edit_qwen_image_21` & `image_edit_qwen_image_21_turbo` (Quote-Required):** Multi-image editing with `1–10` ordered images (`<image1>`..`<imageN>`), `1MP`/`2MP`/`4MP` pixel budgets (EXIF-aware aspect ratio snapped to 32px grid), custom `steps` (`1–60`; standard defaults to `25` steps `euler`/`simple` ~3 credits at `1MP`, Turbo defaults to `8` steps `dpmpp_sde_gpu`/`linear_quadratic` ~1.2 credits at `1MP`), `cfgScale` (`1–4`), `22` samplers × `8` schedulers, and `0–6` `Qwen-Image-2.1` LoRAs.
   - Style transfer, character/outfit editing, and image enhancement utilities.
@@ -100,7 +102,7 @@ The agent follows a 5-step pipeline:
 
 1. **Discover tools (`list_tools.py`)** — Fetch live tool definitions, input schemas, and estimated compute costs, then recommend matching options.
 2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules (`--single-image` for `community_img2img`, `--images-only` for 1–10 edit images, `--first-frame`/`--last-frame` for I2V, or multimodal H3 references), and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
-3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, and `community_img2img`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token.
+3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and `community_image_edit`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token. You can also call `check_balance.py` (0 credits) anytime to inspect remaining daily vs. purchased credits.
 4. **Submit & poll status (`create_task.py` → `query_task.py --poll`)** — Track progress (`WAITING` → `PROCESSING` → `FINISH`). For `1080p` or long videos, use an extended polling window (`--max-attempts 150 --interval 5`); if polling times out (exit code `2`), keep polling the original `taskId` rather than resubmitting.
 5. **Download results (`download_result.py`)** — At `status: "FINISH"`, `task/query` returns generated media for declared `FILE` tools as one or more `{"type": "STRING", "value": "<https-url>"}` entries in `outputs[]` (for example, `background_remover` returns both the mask and transparent subject URLs for one declared slot). Iterate through every returned entry, save images or MP4 videos locally with `download_result.py`, and report credits spent.
 
@@ -116,6 +118,7 @@ tensorart-skills/
 │       ├── SKILL.md
 │       └── scripts/
 │           ├── _api.py                  # Access Key loading, dual-site routing, HTTP helper
+│           ├── check_balance.py         # Query read-only credit balance for the active site
 │           ├── list_tools.py            # Fetch live available tools and schemas
 │           ├── upload_file.py           # Upload a local file to platform storage
 │           ├── prepare_references.py    # Validate & upload H3 reference media or start/end frames
@@ -135,6 +138,9 @@ tensorart-skills/
 **Prerequisites:** `Python 3.8+` (standard library only), Access Key saved at `~/.tensor_access_key` (`chmod 600`), optional `ffprobe` / `ffmpeg` for local media duration checks and clipping.
 
 ```bash
+# 0. Check remaining account credit balance (read-only, 0 credits)
+python3 skills/tensorart-generate/scripts/check_balance.py
+
 # 1. List all available tools
 python3 skills/tensorart-generate/scripts/list_tools.py
 
@@ -171,6 +177,11 @@ python3 skills/tensorart-generate/scripts/quote_task.py \
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "community_text2image" \
   '[{"type":"STRING","value":"A serene lantern courtyard in rain"},{"type":"STRING","value":"880925362073133739"},{"type":"OBJECT","value":{"width":832,"height":1216,"steps":20,"sampler":"dpmpp_2m","scheduler":"karras","loras":[{"modelId":"915468323745963917","weight":0.75}]}}]'
+
+# 4d. Request a read-only quote for community_image_edit by Checkpoint ID (0 credits)
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "community_image_edit" \
+  '[{"type":"STRING","value":"Restyle <image1> with warm golden hour lighting"},{"type":"STRING","value":"1050163044371438618"},{"type":"ARRAY","value":[{"url":"<URL1>","mimeType":"image/png"}]},{"type":"OBJECT","value":{"resolution":"1MP"}}]'
 
 # 5a. Submit a quoted task using the exact confirmation token from quote_task.py
 python3 skills/tensorart-generate/scripts/create_task.py \
