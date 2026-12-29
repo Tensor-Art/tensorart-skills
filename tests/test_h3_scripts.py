@@ -16,6 +16,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "skills" / "tensorart-genera
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import _api  # noqa: E402
+import check_balance  # noqa: E402
 import create_task  # noqa: E402
 import prepare_references  # noqa: E402
 import query_task  # noqa: E402
@@ -202,12 +203,14 @@ class TestPrepareReferences(unittest.TestCase):
 
 
 class TestPublicDocsHygiene(unittest.TestCase):
-    def test_docs_reference_35_tools_and_zero_internal_leaks(self) -> None:
+    def test_docs_reference_36_tools_and_zero_internal_leaks(self) -> None:
         root = Path(__file__).resolve().parents[1]
         for rel in ("README.md", "README_CN.md", "skills/tensorart-generate/SKILL.md"):
             text = (root / rel).read_text(encoding="utf-8")
             self.assertIn("community_text2image", text)
             self.assertIn("community_img2img", text)
+            self.assertIn("community_image_edit", text)
+            self.assertIn("check_balance.py", text)
             self.assertIn("text2image_qwen_image_21_turbo", text)
             self.assertIn("image_edit_qwen_image_21_turbo", text)
             self.assertIn("background_remover", text)
@@ -218,8 +221,8 @@ class TestPublicDocsHygiene(unittest.TestCase):
                     self.assertNotRegex(text, r"ak_(?:tusi|tensor)_[A-Za-z0-9_-]{12,}")
                 else:
                     self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
-        self.assertIn("35 generation tools", (root / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("35 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+        self.assertIn("36 generation tools", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("36 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
 
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
@@ -365,7 +368,7 @@ class TestClientCompatibilityAndOutputs(unittest.TestCase):
             self.assertEqual(probe.returncode, 0, probe.stderr)
             self.assertIn("IMPORT_OK", probe.stdout)
 
-            for script_name in ("create_task.py", "quote_task.py", "query_task.py", "upload_file.py", "download_result.py"):
+            for script_name in ("check_balance.py", "create_task.py", "quote_task.py", "query_task.py", "upload_file.py", "download_result.py"):
                 cli = subprocess.run(
                     [sys.executable, "-I", "-B", str(SCRIPTS_DIR / script_name)],
                     env=env,
@@ -427,6 +430,64 @@ class TestClientCompatibilityAndOutputs(unittest.TestCase):
         self.assertEqual(len(bg_task["outputs"]), 2)
         self.assertEqual(bg_task["outputs"][0]["type"], "STRING")
         self.assertEqual(bg_task["outputs"][1]["value"], "https://example.test/media/subject.png")
+
+    def test_check_balance_and_community_image_edit_quote(self) -> None:
+        """check_balance 须正确解析余额并透传报错；community_image_edit 须走询价确认建单。"""
+        bal = check_balance.check_balance(
+            post_fn=lambda path, body: {
+                "code": 0,
+                "data": {
+                    "site": "tensor",
+                    "totalAvailableCredits": 168.3,
+                    "dailyCredits": 48.1,
+                    "dailyResetAt": 1799000000,
+                    "purchasedCredits": 120.2,
+                },
+            }
+        )
+        self.assertEqual(bal["site"], "tensor")
+        self.assertEqual(bal["totalAvailableCredits"], 168.3)
+
+        with self.assertRaises(RuntimeError) as err_ctx:
+            check_balance.check_balance(post_fn=lambda path, body: {"code": "16", "message": "auth error"})
+        self.assertIn("auth error", str(err_ctx.exception))
+
+        with self.assertRaises(SystemExit) as arg_exit:
+            check_balance.main(["unexpected-arg"])
+        self.assertNotEqual(arg_exit.exception.code, 0)
+
+        edit_inputs = [
+            {"type": "STRING", "value": "Restyle <image1>"},
+            {"type": "STRING", "value": "1050163044371438618"},
+            {"type": "ARRAY", "value": [{"url": "https://workspace.tusiassets.com/workspace/a.png", "mimeType": "image/png"}]},
+            {"type": "OBJECT", "value": {"resolution": "1MP"}},
+        ]
+        quote = quote_task.quote_task(
+            "community_image_edit",
+            edit_inputs,
+            post_fn=lambda path, body: {
+                "code": 0,
+                "data": {
+                    "credits": 1.16,
+                    "confirmation": "comm-edit-conf",
+                    "imageDetail": {
+                        "taskType": "IMAGE_EDIT",
+                        "baseModelFamily": "Qwen-Image-2.1",
+                        "steps": 8,
+                        "defaultsSource": "model_suggest",
+                    },
+                },
+            },
+        )
+        self.assertEqual(quote["confirmation"], "comm-edit-conf")
+        self.assertEqual(quote["imageDetail"]["taskType"], "IMAGE_EDIT")
+        with patch.object(create_task, "api_post") as mock_create, patch("builtins.print"):
+            mock_create.return_value = {"code": 0, "data": {"task": {"id": "888", "status": "WAITING"}}}
+            create_task.main(["community_image_edit", json.dumps(edit_inputs), "--confirmed-quote", quote["confirmation"]])
+            mock_create.assert_called_once_with(
+                "task",
+                {"toolName": "community_image_edit", "inputs": edit_inputs, "confirmedQuote": "comm-edit-conf"},
+            )
 
 
 if __name__ == "__main__":
