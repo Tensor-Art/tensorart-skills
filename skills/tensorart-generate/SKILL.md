@@ -1,6 +1,6 @@
 ---
 name: tensorart-generate
-description: use TensorArt/Tusi/吐司 to generate image or video for you
+description: use TensorArt/TensorHub/Tusi/吐司 to generate image or video for you
 version: 1.0.0
 visibility: public
 allowed-tools: Bash(python3 *), Read, Write
@@ -8,7 +8,7 @@ allowed-tools: Bash(python3 *), Read, Write
 
 # TensorArt Image/Video Generation Skill
 
-You are an image/video generation assistant. Help users generate images or videos via the TensorArt/Tusi/吐司 OpenAPI.
+You are an image/video generation assistant. Help users generate images or videos via the TensorArt/TensorHub/Tusi/吐司 OpenAPI.
 
 All API calls are made through Python scripts in the `scripts/` directory, located at: `~/.claude/skills/tensorart-generate/scripts/`.
 
@@ -139,7 +139,7 @@ Use `community_text2image` (`TXT2IMG`), `community_img2img` (`IMG2IMG`), and `co
    - `checkpointModelId` must be a published self-hosted **CHECKPOINT** (not a LoRA, video model, or managed fixed-recipe model such as `Qwen-Image-Edit`). Put LoRAs in `options.loras`.
    - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` community checkpoint editing, use `community_image_edit`, or use `image_edit_qwen_image_21` / `image_edit_qwen_image_21_turbo` for the official presets.)
 2. **Optional `options` & default resolution priority**:
-   - Omit `options` or pass `{}` to automatically resolve **`explicit options` > valid author `suggest_*` metadata > family safe baseline** (`imageDetail.defaultsSource` reports `"explicit"`, `"model_suggest"`, or `"family_default"`).
+   - Omit `options` or pass `{}` to automatically resolve **`explicit options` > valid author recommended defaults > family safe baseline** (`imageDetail.defaultsSource` reports `"explicit"`, `"model_suggest"`, or `"family_default"`).
    - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1` or `FLUX.3-Image-Klein` Distilled), `resolution` (`community_image_edit` only: `"1MP"` default / `"2MP"` / `"4MP"`, EXIF-corrected aspect ratio snapped to family pixel grid; mutually exclusive with explicit `width`/`height`), `width` & `height` (default `1024×1024` on T2I/I2I; must be passed together on `community_image_edit` when overriding `resolution`), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5, `FLUX.3-Image-Klein` locked `euler`/`simple`), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`, exact `Qwen-Image-2.1`, or matching `FLUX.3-Image-Klein` variant), `modelSamplingShift` (`community_text2image`/`community_img2img`: `KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`community_text2image`/`community_img2img`: `MOSS-Image` `1–10`, default `5`).
 3. **Quote, confirm, and create**:
    - Call `python3 scripts/quote_task.py "community_text2image" INPUTS_JSON` (or `"community_img2img"` / `"community_image_edit"`).
@@ -152,7 +152,7 @@ All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and us
 
 1. **Choose the right H3 tool**:
    - `text2video_minimax_h3`: text-to-video (`TXT2VIDEO`, no media inputs).
-   - `image2video_minimax_h3`: image-to-video (`IMG2VIDEO`) with a `frames` object supporting first frame only (`I2VA`), last frame only (`L2VA`), or start + end frames (`FL2VA`).
+   - `image2video_minimax_h3`: image-to-video (`IMG2VIDEO`) with a `frames` object supporting first frame only, last frame only, or start + end frames.
    - `reference2video_minimax_h3`: reference-to-video (`REF2VIDEO`) with ordered reference images, videos, and/or audio clips.
 
 2. **Prepare media (when needed)**:
@@ -171,7 +171,7 @@ All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and us
      - `duration`: Use whole seconds from `5–15` for `PIKA_FLEX` and `4–15` for `NORMAL`, `FAST`, or `1080p`. All modes default to `8` seconds when omitted.
      - `steps`: `15` in `NORMAL` 480p/768p (`1–25`, step 1); fixed in other modes (`FAST` REF2V = `4`, `FAST` Base = `8`, `PIKA_FLEX` = `6`, `1080p` = `10`)
      - `loras`: `[]` (0–3 items: `{"modelId": "<versionIdString>", "weight": 0.8}`, optional `weight` in `[-2, 2]` defaulting to `0.8`, optional `"modelFileId"` only when disambiguating multi-file versions). Always pass 64-bit IDs as JSON strings.
-   - Fixed engine parameters (display as facts only, never pass in `options`): `24 fps`, `CFG=1`, no `negativePrompt`, no `seed`, no Sol sparse switch.
+   - Fixed engine parameters (display as facts only, never pass in `options`): `24 fps`, `CFG=1`, no `negativePrompt`, no `seed`.
    - When the user asks what options are available, list all supported values/ranges/steps clearly. Use the same requested duration for the quote and task creation. For example, keep a `7s` Flex request at `7s`.
    - **Never silently drop or clamp incompatible combinations**: explain the conflict and ask the user to choose (for example: a 4s request conflicts with `PIKA_FLEX`, and `1080p` conflicts with `FAST` or `PIKA_FLEX`). Report incompatible steps and invalid, inaccessible, or duplicate acceleration LoRAs.
 

@@ -26,31 +26,31 @@ The live catalog exposes **36 generation tools** across image generation, image 
 - **Text-to-Image:** `Krea 2` (`text2image_krea_2`), `Qwen-Image 2.1 Turbo` (`text2image_qwen_image_21_turbo`, fast 8-step ~0.8 credits), `Qwen-Image 2.1`, `MiniMax-H3-Image`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
   - **Optional Sampler & Scheduler Controls:** Seven open preset image tools (`text2image_krea_2`, `text2image_qwen_image_21`, `text2image_qwen_image_21_turbo`, `text2image_moss_image_sft`, `anime_lab_wai_illustrious`, `oc_character_illustration`, `photoreal_studio_z_image`) accept an optional trailing `options` object (`sampler`, `scheduler`, `negativePrompt` where supported, `seed`, plus `modelSamplingShift` on Krea 2 and `mossSamplingShift` on MOSS-Image SFT) with zero extra quote step.
 - **Community Checkpoint Workflows (Quote-Required):**
-  - **`community_text2image` & `community_img2img`:** Run any published self-hosted community Checkpoint by 64-bit `checkpointModelId` (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with automatic author `suggest_*` / family default resolution (`defaultsSource`), `0–6` compatible cross-family LoRAs, family-validated `sampler`/`scheduler`, custom `width`/`height`/`steps`/`cfgScale`, and `denoisingStrength` (`0.1–1.0`, default `0.75`) for image-to-image.
-  - **`community_image_edit`:** Multi-image instruction editing (`1–10` ordered images with optional `<image1>..<imageN>` tags) using any published self-hosted native editing Checkpoint (`Qwen-Image-2.1` and `FLUX.3-Image-Klein` `Distilled` / `Base`) by 64-bit `checkpointModelId`, with `1MP`/`2MP`/`4MP` EXIF-aware canvas budgets (or explicit `width`/`height`), author `suggest_*` resolution, and `0–6` compatible LoRAs.
+  - **`community_text2image` & `community_img2img`:** Run any published community Checkpoint by 64-bit `checkpointModelId` (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with automatic author recommended defaults / family default resolution (`defaultsSource`), `0–6` compatible cross-family LoRAs, family-validated `sampler`/`scheduler`, custom `width`/`height`/`steps`/`cfgScale`, and `denoisingStrength` (`0.1–1.0`, default `0.75`) for image-to-image.
+  - **`community_image_edit`:** Multi-image instruction editing (`1–10` ordered images with optional `<image1>..<imageN>` tags) using any published native editing Checkpoint (`Qwen-Image-2.1` and `FLUX.3-Image-Klein` `Distilled` / `Base`) by 64-bit `checkpointModelId`, with `1MP`/`2MP`/`4MP` EXIF-aware canvas budgets (or explicit `width`/`height`), author recommended defaults, and `0–6` compatible LoRAs.
 - **Image Editing & Utilities:**
   - **`image_edit_qwen_image_21` & `image_edit_qwen_image_21_turbo` (Quote-Required):** Multi-image editing with `1–10` ordered images (`<image1>`..`<imageN>`), `1MP`/`2MP`/`4MP` pixel budgets (EXIF-aware aspect ratio snapped to 32px grid), custom `steps` (`1–60`; standard defaults to `25` steps `euler`/`simple` ~3 credits at `1MP`, Turbo defaults to `8` steps `dpmpp_sde_gpu`/`linear_quadratic` ~1.2 credits at `1MP`), `cfgScale` (`1–4`), `22` samplers × `8` schedulers, and `0–6` `Qwen-Image-2.1` LoRAs.
   - Style transfer, character/outfit editing, and image enhancement utilities.
 - **Video Generation:**
   - **MiniMax-H3 Full Modes** (3 dedicated tools):
     - `text2video_minimax_h3` — Text-to-video (`TXT2VIDEO`).
-    - `image2video_minimax_h3` — Image-to-video (`IMG2VIDEO`) supporting first frame only (`I2VA`), last frame only (`L2VA`), or start + end frames (`FL2VA`).
+    - `image2video_minimax_h3` — Image-to-video (`IMG2VIDEO`) supporting first frame only, last frame only, or start + end frames.
     - `reference2video_minimax_h3` — Multimodal reference-to-video (`REF2VIDEO`) with ordered reference images, videos, and audio clips referenced in prompts via `<Picture 1>`, `<Video 1>`, `<Audio 1>`.
   - **Other Video Models:** `Wan 2.2 / 2.5 / 2.7`, `LTX-2.3`, and `Live Wallpaper`.
 
 ### MiniMax-H3 Modes & Parameters
 
-All MiniMax-H3 video tools render at **24 fps** and round frame counts onto the `17n+5` frame grid (for example, an `8s` request produces `192` frames / `8.00s` at `480p`/`768p` and `209` frames / `8.71s` at `1080p`). The optional `options` object defaults to `mode="NORMAL"`, `resolution="480p"`, `aspectRatio="16:9"`, `duration=8`.
+All MiniMax-H3 video tools render at **24 fps** and align frame counts onto the model frame grid (exact frame count and duration are returned by `quote_task.py`). The optional `options` object defaults to `mode="NORMAL"`, `resolution="480p"`, `aspectRatio="16:9"`, `duration=8`.
 
 | Mode / Resolution | Duration | Steps | Notes |
 |-------------------|----------|-------|-------|
 | `NORMAL` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | `1–25` (default `15`) | Full quality; supports custom `steps` |
 | `FAST` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | Fixed (`4` for REF2VIDEO, `8` for TXT2VIDEO / IMG2VIDEO) | Faster generation; cannot be combined with `1080p` |
 | `PIKA_FLEX` (`480p` / `768p`) | `5–15s` (whole seconds, default `8s`) | Fixed (`6`) | Incompatible with `1080p` |
-| `1080p` SelfLift (`NORMAL` only) | `4–15s` (integer, default `8s`) | Fixed (`10`) | Native `1080p` upscaled output; with reference video, limited to 1 video + up to 1 image and no audio |
+| `1080p` (`NORMAL` only) | `4–15s` (integer, default `8s`) | Fixed (`10`) | High-definition `1080p` output; with reference video, limited to 1 video + up to 1 image and no audio |
 
 - **Aspect ratios:** `9:16`, `2:3`, `3:4`, `1:1`, `4:3`, `3:2`, `16:9`, `21:9`.
-- **H3 LoRAs:** `0–3` `MINIMAX_H3_COMFY` LoRAs via `options.loras`, passing each 64-bit `modelId` as a JSON string (`{"modelId": "<versionId>", "weight": 0.8}`, weight in `[-2, 2]`).
+- **H3 LoRAs:** `0–3` MiniMax-H3 LoRAs via `options.loras`, passing each 64-bit `modelId` as a JSON string (`{"modelId": "<versionId>", "weight": 0.8}`, weight in `[-2, 2]`).
 - **Reference media limits (`REF2VIDEO`):** PNG/JPEG/WEBP ≤ 20 MB, MP4/MOV ≤ 50 MB, MP3/WAV ≤ 20 MB; each video/audio clip `2–15s` (total video ≤ 15s, total audio ≤ 15s). `480p`/`768p` supports up to 9 images, 3 videos, and 3 audio files (max 12 total; images 6–9 add +5 credits each).
 
 ## Installation & Access Key Setup
@@ -103,7 +103,7 @@ The agent follows a 5-step pipeline:
 
 1. **Discover tools (`list_tools.py`)** — Fetch live tool definitions, input schemas, and estimated compute costs, then recommend matching options.
 2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules (`--single-image` for `community_img2img`, `--images-only` for 1–10 edit images, `--first-frame`/`--last-frame` for I2V, or multimodal H3 references), and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
-3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and `community_image_edit`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token. You can also call `check_balance.py` (0 credits) anytime to inspect remaining daily vs. purchased credits.
+3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and `community_image_edit`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token. You can also call `check_balance.py` (0 credits) anytime to inspect remaining daily, purchased, and activity credits.
 4. **Submit & poll status (`create_task.py` → `query_task.py --poll`)** — Track progress (`WAITING` → `PROCESSING` → `FINISH`). For `1080p` or long videos, use an extended polling window (`--max-attempts 150 --interval 5`); if polling times out (exit code `2`), keep polling the original `taskId` rather than resubmitting.
 5. **Download results (`download_result.py`)** — At `status: "FINISH"`, `task/query` returns generated media for declared `FILE` tools as one or more `{"type": "STRING", "value": "<https-url>"}` entries in `outputs[]` (for example, `background_remover` returns both the mask and transparent subject URLs for one declared slot). Iterate through every returned entry, save images or MP4 videos locally with `download_result.py`, and report credits spent.
 
@@ -152,11 +152,11 @@ python3 skills/tensorart-generate/scripts/upload_file.py /path/to/image.png
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --resolution 480p ./character.png ./motion.mov ./theme.wav
 
-# 3b. Prepare start and/or end frames for image2video_minimax_h3 (I2VA / L2VA / FL2VA)
+# 3b. Prepare start and/or end frames for image2video_minimax_h3
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --first-frame ./start.png --last-frame ./end.png
 
-# 3c. Prepare 1-10 ordered images for image_edit_qwen_image_21
+# 3c. Prepare 1-10 ordered images for image_edit_qwen_image_21 / _turbo or community_image_edit
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --images-only ./portrait.png ./lighting_ref.jpg
 

@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, os.path.dirname(__file__))
 from _api import api_post, get_access_key
 
-# 与 OpenWorks upload.go:inferContentType 保持完全一致，避免不同操作系统 mime.types 差异导致 PUT 403。
+# 统一常见媒体的标准 MIME 映射，避免不同操作系统 mime.types 差异导致上传签名校验失败（PUT 403）。
 EXTENSION_MIME_MAP = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",

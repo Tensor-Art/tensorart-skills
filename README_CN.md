@@ -26,31 +26,31 @@
 - **文生图：** `Krea 2`（`text2image_krea_2`）、`Qwen-Image 2.1 Turbo`（`text2image_qwen_image_21_turbo`，8 步加速版约 `0.8` 积分）、`Qwen-Image 2.1`、`MiniMax-H3-Image`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
   - **可选采样器与调度器控制：** 7 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_qwen_image_21_turbo`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
 - **社区底模通用工具（强制先询价）：**
-  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的自托管社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者 `suggest_*` 推荐 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler` 与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
-  - **`community_image_edit`：** 按 64 位字符串 `checkpointModelId` 调用支持原生指令编辑的自托管社区底模（`Qwen-Image-2.1` 与 `FLUX.3-Image-Klein` `Distilled` / `Base`），支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 按首图比例折算（或显式 `width`/`height`）、自动继承作者 `suggest_*` 与 `0–6` 个兼容 LoRA。
+  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者推荐默认参数 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler` 与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
+  - **`community_image_edit`：** 按 64 位字符串 `checkpointModelId` 调用支持原生指令编辑的社区底模（`Qwen-Image-2.1` 与 `FLUX.3-Image-Klein` `Distilled` / `Base`），支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 按首图比例折算（或显式 `width`/`height`）、自动继承作者推荐默认参数与 `0–6` 个兼容 LoRA。
 - **图像编辑与工具：**
   - **`image_edit_qwen_image_21` 与 `image_edit_qwen_image_21_turbo`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`；标准版默认 `25` 步 `euler`/`simple` 约 `3` 积分，Turbo 版默认 `8` 步 `dpmpp_sde_gpu`/`linear_quadratic` 约 `1.2` 积分）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
   - 风格迁移、角色换装与画质增强等实用工具。
 - **视频生成：**
   - **MiniMax-H3 全模式**（3 个独立工具）：
     - `text2video_minimax_h3` — 文生视频（`TXT2VIDEO`）。
-    - `image2video_minimax_h3` — 图生视频（`IMG2VIDEO`），支持单首帧（`I2VA`）、单尾帧（`L2VA`）以及首尾帧（`FL2VA`）。
+    - `image2video_minimax_h3` — 图生视频（`IMG2VIDEO`），支持单首帧、单尾帧以及首尾帧控制。
     - `reference2video_minimax_h3` — 多模态参考生视频（`REF2VIDEO`），按顺序传入参考图片、视频和音频，并在提示词中通过 `<Picture 1>`、`<Video 1>`、`<Audio 1>` 引用。
   - **其他视频模型：** `Wan 2.2 / 2.5 / 2.7`、`LTX-2.3`、`Live Wallpaper`。
 
 ### MiniMax-H3 模式与参数速览
 
-三款 MiniMax-H3 视频工具均固定以 **24 fps** 输出，底层按 `17n+5` 帧网格补齐/取整（例如请求 `8s` 在 `480p`/`768p` 下产出 `192` 帧 / `8.00s`，在 `1080p` 下产出 `209` 帧 / `8.71s`）。末尾 `options` 对象为可选项，不传时默认 `mode="NORMAL"`、`resolution="480p"`、`aspectRatio="16:9"`、`duration=8`。
+三款 MiniMax-H3 视频工具均固定以 **24 fps** 输出，底层按模型帧网格自动取整（精确帧数与时长以 `quote_task.py` 返回为准）。末尾 `options` 对象为可选项，不传时默认 `mode="NORMAL"`、`resolution="480p"`、`aspectRatio="16:9"`、`duration=8`。
 
 | 档位 / 清晰度 | 时长 | 采样步数（`steps`） | 说明 |
 |---------------|------|---------------------|------|
 | `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 标准质量档，支持自定义步数 |
 | `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 加速档；不可与 `1080p` 同时开启 |
 | `PIKA_FLEX`（`480p` / `768p`） | `5–15s` 整数（默认 `8s`） | 固定（`6`） | 不可与 `1080p` 同时开启 |
-| `1080p` SelfLift（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | 原生高清单档；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
+| `1080p`（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | `1080p` 高清输出；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
 
 - **画幅比例：** `9:16`、`2:3`、`3:4`、`1:1`、`4:3`、`3:2`、`16:9`、`21:9`。
-- **H3 LoRA：** 通过 `options.loras` 支持 `0–3` 个 `MINIMAX_H3_COMFY` LoRA，64 位 `modelId` 须以 JSON 字符串传入（如 `{"modelId": "<versionId>", "weight": 0.8}`，权重范围 `[-2, 2]`）。
+- **H3 LoRA：** 通过 `options.loras` 支持 `0–3` 个 MiniMax-H3 LoRA，64 位 `modelId` 须以 JSON 字符串传入（如 `{"modelId": "<versionId>", "weight": 0.8}`，权重范围 `[-2, 2]`）。
 - **参考素材限制（`REF2VIDEO`）：** 图片 PNG/JPEG/WEBP ≤ 20 MB，视频 MP4/MOV ≤ 50 MB，音频 MP3/WAV ≤ 20 MB；单段音视频须在 `2–15s` 内，且视频总时长与音频总时长均 ≤ 15s。`480p`/`768p` 最多支持 9 张图、3 段视频、3 段音频（总数 ≤ 12；第 6–9 张图每张加收 5 积分）。
 
 ## 安装与 Access Key 配置
@@ -103,7 +103,7 @@ Agent 按以下 5 个步骤协作完成一次生成：
 
 1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
 2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合（`--single-image` 适用于 `community_img2img` 单图、`--images-only` 适用于 1–10 张编辑图片、`--first-frame`/`--last-frame` 适用于图生视频、默认模式适用于 H3 多模态参考）以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
-3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image`、`community_img2img` 与 `community_image_edit` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。随时可调用 `check_balance.py`（0 积分）查看每日余额与永久余额。
+3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image`、`community_img2img` 与 `community_image_edit` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。随时可调用 `check_balance.py`（0 积分）查看每日余额、永久余额与活动算力。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
 5. **下载结果（`download_result.py`）** — 任务到达 `status: "FINISH"` 时，在 `tool/list` 中声明为 `FILE` 媒体的工具会在 `task/query` 的 `outputs[]` 中返回一个或多个 `{"type": "STRING", "value": "<https-url>"}` 加签地址（例如 `background_remover` 单个声明槽位会按序返回黑白遮罩与透明主体共 2 个 URL）。按序遍历全部返回项，使用 `download_result.py` 保存到本地并展示扣费明细。
 
@@ -119,7 +119,7 @@ tensorart-skills/
 │       ├── SKILL.md
 │       └── scripts/
 │           ├── _api.py                  # Access Key 读取、三站自动路由与 HTTP 请求封装
-│           ├── check_balance.py         # 查询当前站点只读算力余额（每日/永久余额拆分）
+│           ├── check_balance.py         # 查询当前站点只读算力余额（每日/永久/活动余额拆分）
 │           ├── list_tools.py            # 获取线上可用工具与参数定义
 │           ├── upload_file.py           # 上传单个本地文件至平台存储
 │           ├── prepare_references.py    # 校验并上传 H3 参考素材（图/视/音）或首尾帧图片
@@ -152,11 +152,11 @@ python3 skills/tensorart-generate/scripts/upload_file.py /path/to/image.png
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --resolution 480p ./character.png ./motion.mov ./theme.wav
 
-# 3b. 为 image2video_minimax_h3 上传首帧和/或尾帧（I2VA / L2VA / FL2VA）
+# 3b. 为 image2video_minimax_h3 上传首帧和/或尾帧
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --first-frame ./start.png --last-frame ./end.png
 
-# 3c. 为 image_edit_qwen_image_21 按序校验并上传 1–10 张编辑图片
+# 3c. 为 image_edit_qwen_image_21 / _turbo 或 community_image_edit 按序校验并上传 1–10 张编辑图片
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --images-only ./portrait.png ./lighting_ref.jpg
 

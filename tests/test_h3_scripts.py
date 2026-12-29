@@ -31,7 +31,7 @@ def _write_bytes(directory: Path, name: str, data: bytes) -> Path:
 
 
 class TestUploadMimeTable(unittest.TestCase):
-    def test_deterministic_mime_matches_openworks(self) -> None:
+    def test_deterministic_mime_mapping(self) -> None:
         cases = {
             "a.png": "image/png",
             "A.PNG": "image/png",
@@ -122,12 +122,12 @@ class TestPrepareReferences(unittest.TestCase):
         def fake_upload(path: Path, filename: str, content_type: str | None = None) -> dict:
             return {"displayUrl": f"https://workspace.tusiassets.com/workspace/{filename}"}
 
-        # 仅尾帧 L2VA
+        # 仅尾帧
         last_only = prepare_references.prepare_frames(last_frame=self.webp, upload_fn=fake_upload)
         self.assertEqual(list(last_only.keys()), ["lastFrame"])
         self.assertEqual(last_only["lastFrame"]["mimeType"], "image/webp")
 
-        # 首尾双帧 FL2VA
+        # 首尾双帧
         both = prepare_references.prepare_frames(first_frame=self.png, last_frame=self.jpg, upload_fn=fake_upload)
         self.assertEqual(set(both.keys()), {"firstFrame", "lastFrame"})
 
@@ -215,6 +215,8 @@ class TestPublicDocsHygiene(unittest.TestCase):
             self.assertIn("image_edit_qwen_image_21_turbo", text)
             self.assertIn("background_remover", text)
             self.assertIn("STRING", text)
+            self.assertIn("TensorHub", text)
+            self.assertIn("activityCredits", text)
             self.assertIn("ak_tensorhub_", text)
             self.assertIn("https://api.tensorhub.art/openworks/v1", text)
             for forbidden in ("Aliyun OSS", "阿里云 OSS", "Cloudflare R2", "echo.tech", "qiandao", "rancher", "ak_tusi_", "ak_tensor_", "ak_tensorhub_"):
@@ -225,6 +227,7 @@ class TestPublicDocsHygiene(unittest.TestCase):
                     self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
         self.assertIn("36 generation tools", (root / "README.md").read_text(encoding="utf-8"))
         self.assertIn("36 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+        self.assertIn("TensorHub", (root / "skills/tensorart-generate/SKILL.md").read_text(encoding="utf-8").splitlines()[2])
 
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
