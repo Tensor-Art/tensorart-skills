@@ -212,10 +212,12 @@ cd ~/.claude/skills/tensorart-generate && python3 scripts/query_task.py "${TASK_
 ## Step 6: Show Results
 
 When the task completes (`status: FINISH`):
-1. Extract results from the `outputs` field of the response JSON
-2. For `FILE` outputs, display the image/video URL using markdown syntax: `![result](url)`
-3. Show all outputs if there are multiple
-4. Inform the user of the estimated compute cost consumed
+1. Extract every entry from the `outputs` array of the `task/query` response JSON.
+2. **Declared `FILE` vs. returned `STRING` URLs:** Tools that generate images or videos declare `type: "FILE"` (`format: "image"` or `"video"`) in `tool/list`, whereas `task/query` returns each generated asset URL at `FINISH` as `{"type": "STRING", "value": "<signed-https-url>"}`. Do **not** filter terminal `outputs[]` by `output.type == "FILE"`; instead, check the selected tool's declared `outputs` from Step 2:
+   - When the tool declares `FILE` media (`format: "image"` or `"video"`), treat every returned `outputs[].value` HTTPS URL as a media result (display images with `![result](url)`, share video URLs, or save locally with `download_result.py`).
+   - When a tool declares `type: "STRING"` text output, keep the returned value as plain text rather than treating arbitrary strings as media.
+3. **Multi-output cardinality:** One declared `FILE` slot can return multiple terminal `outputs[]` entries in order — for example, `background_remover` declares a single `FILE` slot describing the mask first and transparent subject second, and returns two `STRING` URLs at `FINISH`. Always display or save **all** returned entries in order.
+4. Inform the user of the estimated compute cost consumed.
 
 To save a result locally:
 ```bash

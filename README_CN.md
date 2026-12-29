@@ -102,7 +102,7 @@ Agent 按以下 5 个步骤协作完成一次生成：
 2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合（`--single-image` 适用于 `community_img2img` 单图、`--images-only` 适用于 1–10 张编辑图片、`--first-frame`/`--last-frame` 适用于图生视频、默认模式适用于 H3 多模态参考）以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
 3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image` 与 `community_img2img` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
-5. **下载结果（`download_result.py`）** — 将生成的图片或 MP4 视频保存到本地并展示实际扣费明细。
+5. **下载结果（`download_result.py`）** — 任务到达 `status: "FINISH"` 时，在 `tool/list` 中声明为 `FILE` 媒体的工具会在 `task/query` 的 `outputs[]` 中返回一个或多个 `{"type": "STRING", "value": "<https-url>"}` 加签地址（例如 `background_remover` 单个声明槽位会按序返回黑白遮罩与透明主体共 2 个 URL）。按序遍历全部返回项，使用 `download_result.py` 保存到本地并展示扣费明细。
 
 ## 项目结构
 
