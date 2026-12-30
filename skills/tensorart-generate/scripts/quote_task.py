@@ -11,8 +11,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _api import api_post
 
 
-def quote_task(tool_name: str, inputs: list, post_fn=api_post) -> dict:
+def quote_task(tool_name: str, inputs: list, post_fn=None) -> dict:
     """调用 task/quote 并校验返回完整性，失败时透传服务端真实报错。"""
+    if post_fn is None:
+        post_fn = api_post
     response = post_fn("task/quote", {"toolName": tool_name, "inputs": inputs})
     if str(response.get("code")) != "0":
         msg = response.get("message") or json.dumps(response, ensure_ascii=False)
@@ -21,6 +23,53 @@ def quote_task(tool_name: str, inputs: list, post_fn=api_post) -> dict:
     if not quote.get("confirmation") or "credits" not in quote:
         raise RuntimeError(f"服务端未返回完整报价: {json.dumps(response, ensure_ascii=False)}")
     return quote
+
+
+def format_quote_summary(quote: dict) -> str:
+    """将报价结果整理为简明确认摘要（仅展示非空字段，保留原始 JSON 透传）。"""
+    parts: list[str] = []
+    if "credits" in quote:
+        parts.append(f"credits={quote['credits']}")
+
+    detail = quote.get("detail")
+    if isinstance(detail, dict):
+        for label, key in (("mode", "mode"), ("resolution", "resolution")):
+            val = detail.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(f"{label}={val.strip()}")
+        width = detail.get("width")
+        height = detail.get("height")
+        if width and height:
+            parts.append(f"{width}x{height}")
+        duration = detail.get("requestedDurationSeconds")
+        if duration:
+            parts.append(f"duration={duration}s")
+        steps = detail.get("effectiveSteps")
+        if steps:
+            parts.append(f"steps={steps}")
+        for key in ("sampler", "scheduler"):
+            val = detail.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(f"{key}={val.strip()}")
+    else:
+        image_detail = quote.get("imageDetail")
+        if isinstance(image_detail, dict):
+            family = image_detail.get("baseModelFamily")
+            if isinstance(family, str) and family.strip():
+                parts.append(f"family={family.strip()}")
+            width = image_detail.get("width")
+            height = image_detail.get("height")
+            if width and height:
+                parts.append(f"{width}x{height}")
+            steps = image_detail.get("steps")
+            if steps:
+                parts.append(f"steps={steps}")
+            for key in ("sampler", "scheduler", "defaultsSource"):
+                val = image_detail.get(key)
+                if isinstance(val, str) and val.strip():
+                    parts.append(f"{key}={val.strip()}")
+
+    return " | ".join(parts)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -34,6 +83,9 @@ def main(argv: list[str] | None = None) -> None:
     except (ValueError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)
+    summary = format_quote_summary(quote)
+    if summary:
+        print(f"报价摘要: {summary}", file=sys.stderr)
     print(json.dumps(quote, ensure_ascii=False))
 
 

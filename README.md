@@ -42,13 +42,17 @@ The live catalog exposes **36 generation tools** across image generation, image 
 
 All MiniMax-H3 video tools render at **24 fps** and align frame counts onto the model frame grid (exact frame count and duration are returned by `quote_task.py`). The optional `options` object defaults to `mode="NORMAL"`, `resolution="480p"`, `aspectRatio="16:9"`, `duration=8`.
 
-| Mode / Resolution | Duration | Steps | Notes |
-|-------------------|----------|-------|-------|
-| `NORMAL` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | `1–25` (default `15`) | Full quality; supports custom `steps` |
-| `FAST` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | Fixed (`4` for REF2VIDEO, `8` for TXT2VIDEO / IMG2VIDEO) | Faster generation; cannot be combined with `1080p` |
-| `PIKA_FLEX` (`480p` / `768p`) | `5–15s` (whole seconds, default `8s`) | Fixed (`6`) | Incompatible with `1080p` |
-| `1080p` (`NORMAL` only) | `4–15s` (integer, default `8s`) | Fixed (`10`) | High-definition `1080p` output; with reference video, limited to 1 video + up to 1 image and no audio |
+| Mode / Resolution | Duration | Steps | Sampler / Scheduler | Notes |
+|-------------------|----------|-------|---------------------|-------|
+| `NORMAL` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | `1–25` (default `15`) | Optional 5×4 (`res_multistep` / `simple` default) | Full quality; supports custom `steps`, `sampler`, and `scheduler` |
+| `FAST` (`480p` / `768p`) | `4–15s` (integer, default `8s`) | Fixed (`4` for REF2VIDEO, `8` for TXT2VIDEO / IMG2VIDEO) | Fixed recipe (omit) | Faster generation; cannot be combined with `1080p`; rejects custom `sampler`/`scheduler` |
+| `PIKA_FLEX` (`480p` / `768p`) | `5–15s` (whole seconds, default `8s`) | Fixed (`6`) | Fixed recipe (omit) | Incompatible with `1080p`; rejects custom `sampler`/`scheduler` |
+| `1080p` (`NORMAL` only) | `4–15s` (integer, default `8s`) | Fixed (`10`) | Fixed recipe (omit) | High-definition `1080p` output; rejects custom `sampler`/`scheduler`; with reference video, limited to 1 video + up to 1 image and no audio |
 
+- **Standard (`NORMAL`, `480p`/`768p`) sampler & scheduler (optional across `text2video_minimax_h3`, `image2video_minimax_h3`, and `reference2video_minimax_h3`):**
+  - `sampler` (5 options): `res_multistep` (default), `euler`, `dpmpp_2m`, `deis`, `euler_ancestral`
+  - `scheduler` (4 options): `simple` (default), `sgm_uniform`, `beta`, `normal`
+  - Fixed recipes (`FAST`, `PIKA_FLEX`, `1080p`) lock their internal sampling settings — omit `sampler` and `scheduler` (custom overrides are rejected by the API).
 - **Aspect ratios:** `9:16`, `2:3`, `3:4`, `1:1`, `4:3`, `3:2`, `16:9`, `21:9`.
 - **H3 LoRAs:** `0–3` MiniMax-H3 LoRAs via `options.loras`, passing each 64-bit `modelId` as a JSON string (`{"modelId": "<versionId>", "weight": 0.8}`, weight in `[-2, 2]`).
 - **Reference media limits (`REF2VIDEO`):** PNG/JPEG/WEBP ≤ 20 MB, MP4/MOV ≤ 50 MB, MP3/WAV ≤ 20 MB; each video/audio clip `2–15s` (total video ≤ 15s, total audio ≤ 15s). `480p`/`768p` supports up to 9 images, 3 videos, and 3 audio files (max 12 total; images 6–9 add +5 credits each).
@@ -103,7 +107,7 @@ The agent follows a 5-step pipeline:
 
 1. **Discover tools (`list_tools.py`)** — Fetch live tool definitions, input schemas, and estimated compute costs, then recommend matching options.
 2. **Prepare & upload media (`upload_file.py` / `prepare_references.py`)** — Validate file headers, sizes, count rules (`--single-image` for `community_img2img`, `--images-only` for 1–10 edit images, `--first-frame`/`--last-frame` for I2V, or multimodal H3 references), and optional local durations (`ffprobe`), then upload via the platform presigned upload URL.
-3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and `community_image_edit`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token. You can also call `check_balance.py` (0 credits) anytime to inspect remaining daily, purchased, and activity credits.
+3. **Quote & confirm (`quote_task.py` → `create_task.py --confirmed-quote`)** — **Required for all 3 MiniMax-H3 video tools, `image_edit_qwen_image_21`, `image_edit_qwen_image_21_turbo`, `community_text2image`, `community_img2img`, and `community_image_edit`.** Call read-only `task/quote` first to inspect exact credits and `detail` (video mode, resolution, frames, steps, and effective `sampler`/`scheduler` when applicable) or `imageDetail` (resolved checkpoint, `defaultsSource`, canvas size, steps, sampler/scheduler, `denoisingStrength`, and resolved LoRAs); only submit after explicit user confirmation using the exact same inputs and `confirmation` token. You can also call `check_balance.py` (0 credits) anytime to inspect remaining daily, purchased, and activity credits.
 4. **Submit & poll status (`create_task.py` → `query_task.py --poll`)** — Track progress (`WAITING` → `PROCESSING` → `FINISH`). For `1080p` or long videos, use an extended polling window (`--max-attempts 150 --interval 5`); if polling times out (exit code `2`), keep polling the original `taskId` rather than resubmitting.
 5. **Download results (`download_result.py`)** — At `status: "FINISH"`, `task/query` returns generated media for declared `FILE` tools as one or more `{"type": "STRING", "value": "<https-url>"}` entries in `outputs[]` (for example, `background_remover` returns both the mask and transparent subject URLs for one declared slot). Iterate through every returned entry, save images or MP4 videos locally with `download_result.py`, and report credits spent.
 
@@ -164,7 +168,11 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --single-image ./source.png
 
-# 4a. Request a read-only quote for a MiniMax-H3 video tool (0 credits)
+# 4a. Request a read-only quote for MiniMax-H3 (Standard NORMAL with custom sampler/scheduler, or fixed PIKA_FLEX omitting both; 0 credits)
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "text2video_minimax_h3" \
+  '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]'
+
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]'
@@ -184,10 +192,10 @@ python3 skills/tensorart-generate/scripts/quote_task.py \
   "community_image_edit" \
   '[{"type":"STRING","value":"Restyle <image1> with warm golden hour lighting"},{"type":"STRING","value":"1050163044371438618"},{"type":"ARRAY","value":[{"url":"<URL1>","mimeType":"image/png"}]},{"type":"OBJECT","value":{"resolution":"1MP"}}]'
 
-# 5a. Submit a quoted task using the exact confirmation token from quote_task.py
+# 5a. Submit a quoted task using the exact inputs and confirmation token from quote_task.py
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]' \
+  '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
 # 5b. Submit a preset image tool with optional sampler/scheduler options (no quote required)

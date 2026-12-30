@@ -170,16 +170,25 @@ All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and us
      - `aspectRatio`: `"16:9"` (allowed: `"9:16"`, `"2:3"`, `"3:4"`, `"1:1"`, `"4:3"`, `"3:2"`, `"16:9"`, `"21:9"`)
      - `duration`: Use whole seconds from `5–15` for `PIKA_FLEX` and `4–15` for `NORMAL`, `FAST`, or `1080p`. All modes default to `8` seconds when omitted.
      - `steps`: `15` in `NORMAL` 480p/768p (`1–25`, step 1); fixed in other modes (`FAST` REF2V = `4`, `FAST` Base = `8`, `PIKA_FLEX` = `6`, `1080p` = `10`)
+     - `sampler`: `"res_multistep"` default in Standard (`NORMAL`, `480p`/`768p`) across all three MiniMax-H3 video tools (`text2video_minimax_h3`, `image2video_minimax_h3`, `reference2video_minimax_h3`); allowed 5 values: `"res_multistep"`, `"euler"`, `"dpmpp_2m"`, `"deis"`, `"euler_ancestral"`.
+     - `scheduler`: `"simple"` default in Standard (`NORMAL`, `480p`/`768p`) across all three MiniMax-H3 video tools; allowed 4 values: `"simple"`, `"sgm_uniform"`, `"beta"`, `"normal"`.
+     - Fixed recipes (`FAST`, `PIKA_FLEX`, `1080p`) lock their internal sampler and scheduler — **omit `sampler` and `scheduler`** (custom overrides are rejected by the API).
      - `loras`: `[]` (0–3 items: `{"modelId": "<versionIdString>", "weight": 0.8}`, optional `weight` in `[-2, 2]` defaulting to `0.8`, optional `"modelFileId"` only when disambiguating multi-file versions). Always pass 64-bit IDs as JSON strings.
    - Fixed engine parameters (display as facts only, never pass in `options`): `24 fps`, `CFG=1`, no `negativePrompt`, no `seed`.
    - When the user asks what options are available, list all supported values/ranges/steps clearly. Use the same requested duration for the quote and task creation. For example, keep a `7s` Flex request at `7s`.
-   - **Never silently drop or clamp incompatible combinations**: explain the conflict and ask the user to choose (for example: a 4s request conflicts with `PIKA_FLEX`, and `1080p` conflicts with `FAST` or `PIKA_FLEX`). Report incompatible steps and invalid, inaccessible, or duplicate acceleration LoRAs.
+   - **Never silently drop or clamp incompatible combinations**: explain the conflict and ask the user to choose (for example: a 4s request conflicts with `PIKA_FLEX`, `1080p` conflicts with `FAST` or `PIKA_FLEX`, and custom `sampler`/`scheduler` overrides conflict with fixed recipes `FAST`, `PIKA_FLEX`, and `1080p` or values outside the 5×4 Standard list). Report incompatible steps and invalid, inaccessible, or duplicate acceleration LoRAs.
 
 4. **Quote, confirm, create, and poll**:
    - Call `python3 scripts/quote_task.py TOOL INPUTS_JSON`.
-   - Present the returned `credits` and key fields from `detail`: effective `mode`, `resolution`, canvas `width×height`, requested duration vs. aligned frame length (`alignedFrames` / `estimatedActualSeconds` — note `8s` produces `192` frames / `8.00s` at 480p/768p and `209` frames / `8.71s` at 1080p), `effectiveSteps`, reference video measured/billed durations separately from output duration, extra image credits (images 6–9 cost +5 credits each), and resolved LoRA name + version ID + effective weight.
-   - Wait for user confirmation of that exact quote. Any change to prompt, media, media order, frame roles, options, or LoRAs requires calling `quote_task.py` again and re-confirming.
+   - Present the returned `credits` and key fields from `detail`: effective `mode`, `resolution`, canvas `width×height`, requested duration vs. aligned frame length (`alignedFrames` / `estimatedActualSeconds` — note `8s` produces `192` frames / `8.00s` at 480p/768p and `209` frames / `8.71s` at 1080p), `effectiveSteps`, effective `sampler` and `scheduler` (when present in `detail`), reference video measured/billed durations separately from output duration, extra image credits (images 6–9 cost +5 credits each), and resolved LoRA name + version ID + effective weight.
+   - Wait for user confirmation of that exact quote. Any change to prompt, media, media order, frame roles, options (including `sampler` or `scheduler`), or LoRAs requires calling `quote_task.py` again and re-confirming.
    - Call `python3 scripts/create_task.py TOOL INPUTS_JSON --confirmed-quote CONFIRMATION` with the exact same inputs.
+   - Example (Standard `NORMAL` 480p with custom `sampler` and `scheduler` — quote first, then submit with `--confirmed-quote`):
+     ```bash
+     cd ~/.claude/skills/tensorart-generate && python3 scripts/quote_task.py "text2video_minimax_h3" '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]'
+     # After user confirms the quoted credits and detail (including sampler/scheduler):
+     cd ~/.claude/skills/tensorart-generate && python3 scripts/create_task.py "text2video_minimax_h3" '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]' --confirmed-quote "<CONFIRMATION>"
+     ```
    - If creation times out, check existing tasks before retrying so you do not submit duplicates. For 1080p or long H3 videos, poll with a longer window such as `python3 scripts/query_task.py "${TASK_ID}" --poll --max-attempts 150 --interval 5`; a polling timeout means the task may still be running — keep polling the original `taskId`.
 
 ## Step 4: Create a Generation Task

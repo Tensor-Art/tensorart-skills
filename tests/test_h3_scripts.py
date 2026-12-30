@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ast
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -229,6 +231,18 @@ class TestPublicDocsHygiene(unittest.TestCase):
         self.assertIn("36 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
         self.assertIn("TensorHub", (root / "skills/tensorart-generate/SKILL.md").read_text(encoding="utf-8").splitlines()[2])
 
+    def test_docs_cover_h3_sampler_scheduler_and_fixed_recipes(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        samplers = ("res_multistep", "euler", "dpmpp_2m", "deis", "euler_ancestral")
+        schedulers = ("simple", "sgm_uniform", "beta", "normal")
+        h3_tools = ("text2video_minimax_h3", "image2video_minimax_h3", "reference2video_minimax_h3")
+        for rel in ("README.md", "README_CN.md", "skills/tensorart-generate/SKILL.md"):
+            text = (root / rel).read_text(encoding="utf-8")
+            for token in (*samplers, *schedulers, *h3_tools, "FAST", "PIKA_FLEX", "1080p"):
+                self.assertIn(token, text, f"{rel} 缺少 H3 采样/固定配方文档项: {token}")
+            for internal in ("SelfLift", "MINIMAX_H3_COMFY"):
+                self.assertNotIn(internal, text, f"{rel} 不应包含内部术语: {internal}")
+
 
 class TestQuoteAndQueryScripts(unittest.TestCase):
     def test_flex_quote_and_creation_keep_duration(self) -> None:
@@ -312,6 +326,174 @@ class TestQuoteAndQueryScripts(unittest.TestCase):
         self.assertEqual(turbo_quote["imageDetail"]["steps"], 8)
         self.assertEqual(turbo_quote["imageDetail"]["sampler"], "dpmpp_sde_gpu")
         self.assertEqual(turbo_quote["imageDetail"]["defaultsSource"], "model_suggest")
+
+    def test_h3_sampler_scheduler_quote_and_create_passthrough(self) -> None:
+        """H3 三款视频工具须原样透传 5×4 标准采样器/调度器入参及返回明细，并透传固定配方/非法值报错。"""
+        cases = (
+            ("text2video_minimax_h3", [{"type": "STRING", "value": "lantern over lake"}], "res_multistep", "simple"),
+            (
+                "image2video_minimax_h3",
+                [
+                    {"type": "STRING", "value": "gentle breeze"},
+                    {"type": "OBJECT", "value": {"firstFrame": {"url": "https://example.test/a.png", "mimeType": "image/png"}}},
+                ],
+                "euler",
+                "sgm_uniform",
+            ),
+            (
+                "reference2video_minimax_h3",
+                [
+                    {"type": "STRING", "value": "<Picture 1> walking"},
+                    {"type": "ARRAY", "value": [{"url": "https://example.test/a.png", "mimeType": "image/png"}]},
+                ],
+                "dpmpp_2m",
+                "normal",
+            ),
+            ("text2video_minimax_h3", [{"type": "STRING", "value": "rainy neon street"}], "deis", "beta"),
+            ("text2video_minimax_h3", [{"type": "STRING", "value": "clouds over ridge"}], "euler_ancestral", "simple"),
+        )
+        for tool, base_inputs, sampler, scheduler in cases:
+            options = {
+                "mode": "NORMAL",
+                "resolution": "480p",
+                "aspectRatio": "16:9",
+                "duration": 8,
+                "steps": 15,
+                "sampler": sampler,
+                "scheduler": scheduler,
+            }
+            inputs = [*base_inputs, {"type": "OBJECT", "value": options}]
+            expected_payload = {"toolName": tool, "inputs": json.loads(json.dumps(inputs))}
+            post = Mock(
+                return_value={
+                    "code": 0,
+                    "data": {
+                        "credits": 15.2,
+                        "confirmation": f"conf-{sampler}-{scheduler}",
+                        "detail": {
+                            "mode": "NORMAL",
+                            "resolution": "480p",
+                            "width": 832,
+                            "height": 480,
+                            "requestedDurationSeconds": 8,
+                            "effectiveSteps": 15,
+                            "sampler": sampler,
+                            "scheduler": scheduler,
+                        },
+                    },
+                }
+            )
+            quote = quote_task.quote_task(tool, inputs, post_fn=post)
+            post.assert_called_once_with("task/quote", expected_payload)
+            self.assertEqual(quote["detail"]["sampler"], sampler)
+            self.assertEqual(quote["detail"]["scheduler"], scheduler)
+
+            with patch.object(create_task, "api_post") as mock_create, patch("builtins.print"):
+                mock_create.return_value = {"code": 0, "data": {"task": {"id": "701", "status": "WAITING"}}}
+                create_task.main([tool, json.dumps(inputs), "--confirmed-quote", quote["confirmation"]])
+                mock_create.assert_called_once_with(
+                    "task",
+                    {**expected_payload, "confirmedQuote": f"conf-{sampler}-{scheduler}"},
+                )
+
+        # 固定配方档位或白名单外采样器/调度器由服务端拒绝时须原样透传报错
+        for err_msg in (
+            "FAST mode does not allow custom options.sampler/options.scheduler",
+            "PIKA_FLEX mode does not allow custom options.sampler/options.scheduler",
+            "1080p mode does not allow custom options.sampler/options.scheduler",
+            "unsupported options.sampler: er_sde",
+        ):
+            with self.assertRaises(RuntimeError) as err_ctx:
+                quote_task.quote_task(
+                    "text2video_minimax_h3",
+                    [{"type": "STRING", "value": "hi"}, {"type": "OBJECT", "value": {"sampler": "er_sde"}}],
+                    post_fn=lambda path, body, msg=err_msg: {"code": "10001", "message": msg},
+                )
+            self.assertIn(err_msg, str(err_ctx.exception))
+
+    def test_quote_summary_formatting_and_cli_raw_json_passthrough(self) -> None:
+        """quote_task 摘要在存在 sampler/scheduler 时展示、固定配方缺省时省略，且 stdout 严格保持原始 JSON。"""
+        standard_quote = {
+            "credits": 15.2,
+            "confirmation": "conf-std",
+            "detail": {
+                "mode": "NORMAL",
+                "resolution": "480p",
+                "width": 832,
+                "height": 480,
+                "requestedDurationSeconds": 8,
+                "alignedFrames": 192,
+                "effectiveSteps": 15,
+                "sampler": "deis",
+                "scheduler": "beta",
+            },
+        }
+        std_summary = quote_task.format_quote_summary(standard_quote)
+        for expected in ("credits=15.2", "mode=NORMAL", "resolution=480p", "832x480", "duration=8s", "steps=15", "sampler=deis", "scheduler=beta"):
+            self.assertIn(expected, std_summary)
+
+        fixed_quote = {
+            "credits": 12.0,
+            "confirmation": "conf-flex",
+            "detail": {
+                "mode": "PIKA_FLEX",
+                "resolution": "480p",
+                "width": 832,
+                "height": 480,
+                "requestedDurationSeconds": 7,
+                "effectiveSteps": 6,
+            },
+        }
+        fixed_summary = quote_task.format_quote_summary(fixed_quote)
+        self.assertIn("mode=PIKA_FLEX", fixed_summary)
+        self.assertIn("steps=6", fixed_summary)
+        self.assertNotIn("sampler=", fixed_summary)
+        self.assertNotIn("scheduler=", fixed_summary)
+
+        image_quote = {
+            "credits": 1.2,
+            "confirmation": "conf-img",
+            "imageDetail": {
+                "baseModelFamily": "Qwen-Image-2.1",
+                "width": 1024,
+                "height": 1024,
+                "steps": 8,
+                "sampler": "dpmpp_sde_gpu",
+                "scheduler": "linear_quadratic",
+                "defaultsSource": "model_suggest",
+            },
+        }
+        img_summary = quote_task.format_quote_summary(image_quote)
+        for expected in ("credits=1.2", "family=Qwen-Image-2.1", "1024x1024", "steps=8", "sampler=dpmpp_sde_gpu", "scheduler=linear_quadratic", "defaultsSource=model_suggest"):
+            self.assertIn(expected, img_summary)
+
+        # CLI main() 验证：stdout 保持完整 JSON 透传，stderr 输出含 sampler/scheduler 的摘要行
+        inputs = [
+            {"type": "STRING", "value": "A glowing lantern"},
+            {"type": "OBJECT", "value": {"mode": "NORMAL", "resolution": "480p", "sampler": "deis", "scheduler": "beta"}},
+        ]
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        with patch.object(quote_task, "api_post", return_value={"code": 0, "data": standard_quote}), redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
+            quote_task.main(["text2video_minimax_h3", json.dumps(inputs)])
+        parsed_stdout = json.loads(stdout_buf.getvalue())
+        self.assertEqual(parsed_stdout, standard_quote)
+        self.assertIn("sampler=deis", stderr_buf.getvalue())
+        self.assertIn("scheduler=beta", stderr_buf.getvalue())
+
+        # 固定配方经 CLI main() 时 stdout 仍为原始 JSON，stderr 摘要不展示空 sampler/scheduler
+        flex_inputs = [
+            {"type": "STRING", "value": "A paper boat"},
+            {"type": "OBJECT", "value": {"mode": "PIKA_FLEX", "resolution": "480p", "duration": 7}},
+        ]
+        flex_stdout = io.StringIO()
+        flex_stderr = io.StringIO()
+        with patch.object(quote_task, "api_post", return_value={"code": 0, "data": fixed_quote}), redirect_stdout(flex_stdout), redirect_stderr(flex_stderr):
+            quote_task.main(["text2video_minimax_h3", json.dumps(flex_inputs)])
+        self.assertEqual(json.loads(flex_stdout.getvalue()), fixed_quote)
+        self.assertIn("mode=PIKA_FLEX", flex_stderr.getvalue())
+        self.assertNotIn("sampler=", flex_stderr.getvalue())
+        self.assertNotIn("scheduler=", flex_stderr.getvalue())
 
     def test_query_task_args_and_empty_result(self) -> None:
         parsed = query_task.parse_args(["12345", "--poll", "--max-attempts", "150", "--interval", "5"])

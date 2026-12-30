@@ -42,13 +42,17 @@
 
 三款 MiniMax-H3 视频工具均固定以 **24 fps** 输出，底层按模型帧网格自动取整（精确帧数与时长以 `quote_task.py` 返回为准）。末尾 `options` 对象为可选项，不传时默认 `mode="NORMAL"`、`resolution="480p"`、`aspectRatio="16:9"`、`duration=8`。
 
-| 档位 / 清晰度 | 时长 | 采样步数（`steps`） | 说明 |
-|---------------|------|---------------------|------|
-| `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 标准质量档，支持自定义步数 |
-| `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 加速档；不可与 `1080p` 同时开启 |
-| `PIKA_FLEX`（`480p` / `768p`） | `5–15s` 整数（默认 `8s`） | 固定（`6`） | 不可与 `1080p` 同时开启 |
-| `1080p`（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | `1080p` 高清输出；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
+| 档位 / 清晰度 | 时长 | 采样步数（`steps`） | 采样器 / 调度器 | 说明 |
+|---------------|------|---------------------|-----------------|------|
+| `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 可选 5×4（默认 `res_multistep` / `simple`） | 标准质量档，支持自定义 `steps`、`sampler` 与 `scheduler` |
+| `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 固定配方（省略不传） | 加速档；不可与 `1080p` 同时开启，自定义 `sampler`/`scheduler` 将被接口拒绝 |
+| `PIKA_FLEX`（`480p` / `768p`） | `5–15s` 整数（默认 `8s`） | 固定（`6`） | 固定配方（省略不传） | 不可与 `1080p` 同时开启，自定义 `sampler`/`scheduler` 将被接口拒绝 |
+| `1080p`（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | 固定配方（省略不传） | `1080p` 高清输出，自定义 `sampler`/`scheduler` 将被接口拒绝；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
 
+- **标准档（`NORMAL`，`480p`/`768p`）可选采样器与调度器（`text2video_minimax_h3`、`image2video_minimax_h3`、`reference2video_minimax_h3` 通用）：**
+  - `sampler`（5 项）：`res_multistep`（默认）、`euler`、`dpmpp_2m`、`deis`、`euler_ancestral`
+  - `scheduler`（4 项）：`simple`（默认）、`sgm_uniform`、`beta`、`normal`
+  - 固定配方档位（`FAST`、`PIKA_FLEX`、`1080p`）锁定内置采样参数，须省略 `sampler` 与 `scheduler`（自定义覆盖将被接口拒绝）。
 - **画幅比例：** `9:16`、`2:3`、`3:4`、`1:1`、`4:3`、`3:2`、`16:9`、`21:9`。
 - **H3 LoRA：** 通过 `options.loras` 支持 `0–3` 个 MiniMax-H3 LoRA，64 位 `modelId` 须以 JSON 字符串传入（如 `{"modelId": "<versionId>", "weight": 0.8}`，权重范围 `[-2, 2]`）。
 - **参考素材限制（`REF2VIDEO`）：** 图片 PNG/JPEG/WEBP ≤ 20 MB，视频 MP4/MOV ≤ 50 MB，音频 MP3/WAV ≤ 20 MB；单段音视频须在 `2–15s` 内，且视频总时长与音频总时长均 ≤ 15s。`480p`/`768p` 最多支持 9 张图、3 段视频、3 段音频（总数 ≤ 12；第 6–9 张图每张加收 5 积分）。
@@ -103,7 +107,7 @@ Agent 按以下 5 个步骤协作完成一次生成：
 
 1. **查询工具（`list_tools.py`）** — 拉取线上全部工具的描述、输入参数与预估消耗，向用户推荐最匹配的工具。
 2. **准备与上传素材（`upload_file.py` / `prepare_references.py`）** — 校验本地文件头魔数、体积、数量组合（`--single-image` 适用于 `community_img2img` 单图、`--images-only` 适用于 1–10 张编辑图片、`--first-frame`/`--last-frame` 适用于图生视频、默认模式适用于 H3 多模态参考）以及本地时长（存在 `ffprobe` 时），随后通过平台预签名地址上传至平台存储。
-3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image`、`community_img2img` 与 `community_image_edit` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。随时可调用 `check_balance.py`（0 积分）查看每日余额、永久余额与活动算力。
+3. **询价并确认（`quote_task.py` → `create_task.py --confirmed-quote`）** — **3 个 MiniMax-H3 视频工具、`image_edit_qwen_image_21`、`image_edit_qwen_image_21_turbo`、`community_text2image`、`community_img2img` 与 `community_image_edit` 强制执行。** 先调用只读 `task/quote` 获取精确积分与 `detail`（视频档位、清晰度、帧数、步数及生效 `sampler`/`scheduler` 明细）或 `imageDetail`（已解析底模与文件 ID、默认参数来源 `defaultsSource`、实际宽高、步数、采样/调度器、重绘幅度与已解析 LoRA）；用户明确确认后，使用完全相同的入参与 `confirmation` 标识建单。随时可调用 `check_balance.py`（0 积分）查看每日余额、永久余额与活动算力。
 4. **提交并轮询状态（`create_task.py` → `query_task.py --poll`）** — 跟踪任务状态流转（`WAITING` → `PROCESSING` → `FINISH`）。生成 `1080p` 或长视频时建议使用更长轮询窗口（`--max-attempts 150 --interval 5`）；轮询超时（退出码 `2`）代表任务仍在执行，继续查询原 `taskId` 即可，切勿重复建单。
 5. **下载结果（`download_result.py`）** — 任务到达 `status: "FINISH"` 时，在 `tool/list` 中声明为 `FILE` 媒体的工具会在 `task/query` 的 `outputs[]` 中返回一个或多个 `{"type": "STRING", "value": "<https-url>"}` 加签地址（例如 `background_remover` 单个声明槽位会按序返回黑白遮罩与透明主体共 2 个 URL）。按序遍历全部返回项，使用 `download_result.py` 保存到本地并展示扣费明细。
 
@@ -164,7 +168,11 @@ python3 skills/tensorart-generate/scripts/prepare_references.py \
 python3 skills/tensorart-generate/scripts/prepare_references.py \
   --single-image ./source.png
 
-# 4a. 为 MiniMax-H3 视频工具发起只读询价（消耗 0 积分）
+# 4a. 为 MiniMax-H3 发起只读询价（标准 NORMAL 档可自定义 sampler/scheduler；固定配方档位须省略；消耗 0 积分）
+python3 skills/tensorart-generate/scripts/quote_task.py \
+  "text2video_minimax_h3" \
+  '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]'
+
 python3 skills/tensorart-generate/scripts/quote_task.py \
   "text2video_minimax_h3" \
   '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]'
@@ -184,10 +192,10 @@ python3 skills/tensorart-generate/scripts/quote_task.py \
   "community_image_edit" \
   '[{"type":"STRING","value":"Restyle <image1> with warm golden hour lighting"},{"type":"STRING","value":"1050163044371438618"},{"type":"ARRAY","value":[{"url":"<URL1>","mimeType":"image/png"}]},{"type":"OBJECT","value":{"resolution":"1MP"}}]'
 
-# 5a. 携带 quote_task.py 返回的确认标识提交动态询价任务
+# 5a. 携带 quote_task.py 返回的确认标识与完全一致的入参提交动态询价任务
 python3 skills/tensorart-generate/scripts/create_task.py \
   "text2video_minimax_h3" \
-  '[{"type":"STRING","value":"A paper boat drifting down a sunlit stream"},{"type":"OBJECT","value":{"mode":"PIKA_FLEX","resolution":"480p","aspectRatio":"16:9","duration":7}}]' \
+  '[{"type":"STRING","value":"A glowing paper lantern drifting over a quiet lake at dusk"},{"type":"OBJECT","value":{"mode":"NORMAL","resolution":"480p","aspectRatio":"16:9","duration":8,"steps":15,"sampler":"deis","scheduler":"beta"}}]' \
   --confirmed-quote "<CONFIRMATION_TOKEN>"
 
 # 5b. 提交支持可选采样参数的预设生图工具（免询价一步直出）
