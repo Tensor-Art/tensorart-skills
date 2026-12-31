@@ -68,6 +68,26 @@ def format_quote_summary(quote: dict) -> str:
                 val = image_detail.get(key)
                 if isinstance(val, str) and val.strip():
                     parts.append(f"{key}={val.strip()}")
+            clip_skip = image_detail.get("clipSkip")
+            if clip_skip and int(clip_skip) > 1:
+                parts.append(f"clipSkip={clip_skip}")
+            sd_vae = image_detail.get("sdVae")
+            if isinstance(sd_vae, str) and sd_vae.strip() and sd_vae.strip() != "Automatic":
+                parts.append(f"sdVae={sd_vae.strip()}")
+            embs = image_detail.get("embeddings")
+            if isinstance(embs, list) and len(embs) > 0:
+                parts.append(f"embeddings={len(embs)}")
+            hires = image_detail.get("hiresFix")
+            if isinstance(hires, dict) and hires.get("upscaler"):
+                parts.append(f"hires={hires['upscaler']}({hires.get('width')}x{hires.get('height')})")
+            ads = image_detail.get("adetailers")
+            if isinstance(ads, list) and len(ads) > 0:
+                parts.append(f"adetailer={len(ads)}")
+            cns = image_detail.get("controlnets")
+            if isinstance(cns, list) and len(cns) > 0:
+                parts.append(f"controlnet={len(cns)}")
+            if image_detail.get("hasMask"):
+                parts.append(f"inpaint(maskBlur={image_detail.get('maskBlur', 0)})")
 
     return " | ".join(parts)
 

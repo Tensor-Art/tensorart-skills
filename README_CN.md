@@ -20,14 +20,16 @@
 
 ## 支持的能力与模型
 
-线上目录当前提供 **36 项工具**，涵盖文生图、图像编辑、社区底模自定义工作流与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
+线上目录当前提供 **37 项工具**，涵盖文生图、图像编辑、局部重绘、社区底模自定义工作流与视频生成（随时运行 `list_tools.py` 获取最新线上清单、入参说明与预估积分）：
 
+- **只读社区模型发现（`search_models.py`、`get_model_detail.py`，消耗 0 积分）：** 按站点内容安全与可见性策略检索已发布的社区 Checkpoint、LoRA、Embedding 与 MiniMax-H3 融合底模；查看触发词、作者推荐参数、可用文件 ID（`requiresExplicitFileId`）、兼容 LoRA 家族与推荐工具。
 - **只读余额查询（`check_balance.py`，消耗 0 积分）：** 批量生图前随时查询当前 Access Key 对应站点的 `totalAvailableCredits`、`dailyCredits`、`dailyResetAt`、`purchasedCredits` 与 `activityCredits`（余额不足建单返回 HTTP `402`）。
 - **文生图：** `Krea 2`（`text2image_krea_2`）、`Qwen-Image 2.1 Turbo`（`text2image_qwen_image_21_turbo`，8 步加速版约 `0.8` 积分）、`Qwen-Image 2.1`、`MiniMax-H3-Image`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
   - **可选采样器与调度器控制：** 7 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_qwen_image_21_turbo`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
 - **社区底模通用工具（强制先询价）：**
-  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者推荐默认参数 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler`、预设画幅 `aspectRatio`（`1:1`/`16:9`/`9:16`/`4:3`/`3:4`/`3:2`/`2:3`，图生图另支持 `auto`）或显式 `width`/`height`、单次多图抽卡 `count`（`1–4`，按账号权益与单模型上限校验）与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
+  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者推荐默认参数 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler`、预设画幅 `aspectRatio`（`1:1`/`16:9`/`9:16`/`4:3`/`3:4`/`3:2`/`2:3`，图生图另支持 `auto`）或显式 `width`/`height`、单次多图抽卡 `count`（`1–4`，按账号权益与单模型上限校验）、图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`），以及**开源进阶控制参数**（`clipSkip`、家族白名单 `sdVae`、`embeddings`、`community_text2image` 专属 `hiresFix`、最多 2 组 `adetailer` 与 `controlnets`）。
   - **`community_image_edit`：** 按 64 位字符串 `checkpointModelId` 调用支持原生指令编辑的社区底模（`Qwen-Image-2.1`、`FLUX.3-Image-Klein` `Distilled`/`Base` 支持 `1–10` 张有序图，以及 `FLUX.2 Klein` `4B`/`9B` `Distilled`/`Base` 支持 `1–3` 张图），支持 `aspectRatio`（`auto` 或显式比例）、`1MP`/`2MP`/`4MP` 像素预算（或显式 `width`/`height`）、单次多图 `count`（支持家族）、自动继承作者推荐默认参数与 `0–6` 个兼容 LoRA。
+  - **`community_inpaint`：** 按 64 位字符串 `checkpointModelId` 与源图+蒙版图发起局部重绘（支持 UNet、`FLUX.1`、`KREA_2`、`MOSS-Image` 与 `Qwen-Image-2.1`），仅暴露后端真实生效的 `denoisingStrength` 与 `maskBlur` 控制项并强制询价确认。
 - **任务管控与结果元数据（`query_task.py`、`cancel_task.py`、`list_tasks.py`）：** 查询任务返回实际 `credits`、每张产物的 `seed`/`width`/`height`/`mimeType`/`moderationStatus`（`PASSED`/`REVIEWING`/`BLOCKED`）、安全脱敏的 `failCode`/`failMessage` 与起止时间戳；支持取消排队中任务并退回积分（`cancel_task.py`）与分页查看历史任务（`list_tasks.py`，0 积分）。
 - **图像编辑与工具：**
   - **`image_edit_qwen_image_21` 与 `image_edit_qwen_image_21_turbo`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`；标准版默认 `25` 步 `euler`/`simple` 约 `3` 积分，Turbo 版默认 `8` 步 `dpmpp_sde_gpu`/`linear_quadratic` 约 `1.2` 积分）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
@@ -125,12 +127,16 @@ tensorart-skills/
 │       └── scripts/
 │           ├── _api.py                  # Access Key 读取、三站自动路由与 HTTP 请求封装
 │           ├── check_balance.py         # 查询当前站点只读算力余额（每日/永久/活动余额拆分）
+│           ├── search_models.py         # 按站点安全策略检索已发布社区模型（只读，0 积分）
+│           ├── get_model_detail.py      # 查询模型脱敏元数据、触发词、推荐参数与文件摘要
 │           ├── list_tools.py            # 获取线上可用工具与参数定义
 │           ├── upload_file.py           # 上传单个本地文件至平台存储
 │           ├── prepare_references.py    # 校验并上传 H3 参考素材（图/视/音）或首尾帧图片
 │           ├── quote_task.py            # 调用只读询价接口获取积分明细与确认标识
 │           ├── create_task.py           # 提交生成任务（支持 --confirmed-quote）
 │           ├── query_task.py            # 单次查单或轮询任务直至终态
+│           ├── cancel_task.py           # 取消排队中任务并退回积分（幂等）
+│           ├── list_tasks.py            # 分页查询历史 OpenAPI/Skill 任务（0 积分）
 │           └── download_result.py       # 下载生成的图片或视频到本地
 └── tests/
     └── test_h3_scripts.py               # H3 素材校验、询价与轮询脚本单元测试
