@@ -134,13 +134,13 @@ Use `community_text2image` (`TXT2IMG`), `community_img2img` (`IMG2IMG`), and `co
 1. **Inputs**:
    - `community_text2image`: `[prompt (STRING), checkpointModelId (STRING), options? (OBJECT)]`.
    - `community_img2img`: `[prompt (STRING), checkpointModelId (STRING), image (OBJECT), options? (OBJECT)]`.
-   - `community_image_edit`: `[prompt (STRING), checkpointModelId (STRING), images (ARRAY 1..10), options? (OBJECT)]` — supports published self-hosted instruction-editing Checkpoints (`Qwen-Image-2.1` and `FLUX.3-Image-Klein` `Distilled` / `Base`) with 1–10 ordered images prepared via `prepare_references.py --images-only` (optional `<image1>..<imageN>` prompt tags).
+   - `community_image_edit`: `[prompt (STRING), checkpointModelId (STRING), images (ARRAY 1..10), options? (OBJECT)]` — supports published self-hosted instruction-editing Checkpoints (`Qwen-Image-2.1`, `FLUX.3-Image-Klein` `Distilled`/`Base`, and `FLUX.2 Klein` `4B`/`9B` `Distilled`/`Base`) with uploaded images prepared via `prepare_references.py --images-only` (`1–10` ordered images with optional `<image1>..<imageN>` tags on `Qwen-Image-2.1`/`FLUX.3-Image-Klein`; `1–3` unique images with fixed `denoise=1` on `FLUX.2 Klein`, where `Distilled` defaults to `4` steps / CFG `1` with no negative prompt and `Base` defaults to `20` steps / CFG `3.5`). Existing single-image `community_img2img` calls on `FLUX.2 Klein` remain supported for backward compatibility.
    - Always pass 64-bit `checkpointModelId`, `checkpointModelFileId`, and `loras[].modelId` as **JSON strings** (never raw JSON numbers above `2^53 - 1`).
    - `checkpointModelId` must be a published self-hosted **CHECKPOINT** (not a LoRA, video model, or managed fixed-recipe model such as `Qwen-Image-Edit`). Put LoRAs in `options.loras`.
    - For `community_img2img`, prepare the single source image via `python3 scripts/prepare_references.py --single-image /path/to/source.png`, which validates PNG/JPEG/WEBP (≤ 20 MB), uploads it, and outputs `{"url": "...", "mimeType": "..."}`. (For `Qwen-Image 2.1` community checkpoint editing, use `community_image_edit`, or use `image_edit_qwen_image_21` / `image_edit_qwen_image_21_turbo` for the official presets.)
 2. **Optional `options` & default resolution priority**:
    - Omit `options` or pass `{}` to automatically resolve **`explicit options` > valid author recommended defaults > family safe baseline** (`imageDetail.defaultsSource` reports `"explicit"`, `"model_suggest"`, or `"family_default"`).
-   - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1` or `FLUX.3-Image-Klein` Distilled), `resolution` (`community_image_edit` only: `"1MP"` default / `"2MP"` / `"4MP"`, EXIF-corrected aspect ratio snapped to family pixel grid; mutually exclusive with explicit `width`/`height`), `width` & `height` (default `1024×1024` on T2I/I2I; must be passed together on `community_image_edit` when overriding `resolution`), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5, `FLUX.3-Image-Klein` locked `euler`/`simple`), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`, exact `Qwen-Image-2.1`, or matching `FLUX.3-Image-Klein` variant), `modelSamplingShift` (`community_text2image`/`community_img2img`: `KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`community_text2image`/`community_img2img`: `MOSS-Image` `1–10`, default `5`).
+   - Allowed keys: `checkpointModelFileId` (multi-file disambiguation), `negativePrompt` (rejected if non-empty on CFG=1 no-negative models such as `Qwen-Image-2.1`, `FLUX.3-Image-Klein` Distilled, or `FLUX.2 Klein` Distilled), `aspectRatio` (`"1:1"`, `"16:9"`, `"9:16"`, `"4:3"`, `"3:4"`, `"3:2"`, `"2:3"`, plus `"auto"` on `community_img2img`/`community_image_edit`; note on `community_image_edit`, explicit non-`"auto"` ratios are supported on `FLUX.2 Klein` only, while `Qwen-Image-2.1` and `FLUX.3-Image-Klein` preserve input image 1's aspect ratio via `aspectRatio="auto"` + `resolution`; mutually exclusive with explicit `width`/`height`), `count` (`1..4` integer, default `1`, subject to account entitlement of `2` non-VIP / `4` VIP and single-image caps on `Qwen-Image-2.1`/`FLUX.3-Image-Klein`/`USO`/`HunyuanImage2_1`), `resolution` (`community_image_edit` only: `"1MP"` default / `"2MP"` / `"4MP"`, EXIF-corrected aspect ratio snapped to family pixel grid; mutually exclusive with explicit `width`/`height`, combinable with explicit `aspectRatio` on `FLUX.2 Klein`), `width` & `height` (default `1024×1024` on T2I/I2I; must be passed together on `community_image_edit` when overriding `resolution`/`aspectRatio`), `steps` (`1–60`, subject to account step entitlement), `cfgScale`, `sampler` & `scheduler` (validated per checkpoint family: UNet 24, SDXL 23 without `ddim`, DiT 22 without `euler_dy`/`euler_smea_dy`, MOSS 7×5, `FLUX.3-Image-Klein` locked `euler`/`simple`), `seed` (`-1` or non-negative integer), `denoisingStrength` (`community_img2img` only, `0.1–1.0`, default `0.75`), `loras` (`0–6` items matching the checkpoint's cross-family compatibility group, e.g. `SDXL / Illustrious / Pony / NoobAI / CosXL / Playground`, `FLUX.1 / KREA_2 / Chroma / USO`, `MOSS-Image-SFT / Base`, `Z-Image / Z-Image-Turbo`, `FLUX_2_KLEIN_4B_*`, `FLUX_2_KLEIN_9B_*`, exact `Qwen-Image-2.1`, or matching `FLUX.3-Image-Klein` variant), `modelSamplingShift` (`community_text2image`/`community_img2img`: `KREA_2` `0–3` or `Anima` `1–10`), `mossSamplingShift` (`community_text2image`/`community_img2img`: `MOSS-Image` `1–10`, default `5`).
 3. **Quote, confirm, and create**:
    - Call `python3 scripts/quote_task.py "community_text2image" INPUTS_JSON` (or `"community_img2img"` / `"community_image_edit"`).
    - Show the user `credits` and `imageDetail` (`checkpoint` name/ID/fileId, `baseModelFamily`, `defaultsSource`, `width×height`, `steps`, `cfgScale`, `sampler`, `scheduler`, `denoisingStrength` for img2img, `inputImageCount` for edit, and resolved `loras`).
@@ -172,6 +172,7 @@ All three MiniMax-H3 video tools require an explicit quote (`task/quote`) and us
      - `steps`: `15` in `NORMAL` 480p/768p (`1–25`, step 1); fixed in other modes (`FAST` REF2V = `4`, `FAST` Base = `8`, `PIKA_FLEX` = `6`, `1080p` = `10`)
      - `sampler`: `"res_multistep"` default in Standard (`NORMAL`, `480p`/`768p`) across all three MiniMax-H3 video tools (`text2video_minimax_h3`, `image2video_minimax_h3`, `reference2video_minimax_h3`); allowed 5 values: `"res_multistep"`, `"euler"`, `"dpmpp_2m"`, `"deis"`, `"euler_ancestral"`.
      - `scheduler`: `"simple"` default in Standard (`NORMAL`, `480p`/`768p`) across all three MiniMax-H3 video tools; allowed 4 values: `"simple"`, `"sgm_uniform"`, `"beta"`, `"normal"`.
+     - `checkpointModelId` (optional string 64-bit version ID, plus optional `checkpointModelFileId` for multi-file disambiguation): switch to any published self-hosted MiniMax-H3 community / Hybrid checkpoint in Standard (`NORMAL`, `480p`/`768p`). Fixed recipes (`FAST`, `PIKA_FLEX`, `1080p`) require the official model and reject custom checkpoints.
      - Fixed recipes (`FAST`, `PIKA_FLEX`, `1080p`) lock their internal sampler and scheduler — **omit `sampler` and `scheduler`** (custom overrides are rejected by the API).
      - `loras`: `[]` (0–3 items: `{"modelId": "<versionIdString>", "weight": 0.8}`, optional `weight` in `[-2, 2]` defaulting to `0.8`, optional `"modelFileId"` only when disambiguating multi-file versions). Always pass 64-bit IDs as JSON strings.
    - Fixed engine parameters (display as facts only, never pass in `options`): `24 fps`, `CFG=1`, no `negativePrompt`, no `seed`.
@@ -216,13 +217,23 @@ Output JSON: `{"taskId": "...", "status": "..."}`
 
 Record the `taskId` for the next step.
 
-## Step 5: Poll Task Status
+## Step 5: Poll, List, or Cancel Tasks
 
 ```bash
 cd ~/.claude/skills/tensorart-generate && python3 scripts/query_task.py "${TASK_ID}" --poll
 ```
 
-`--poll` mode auto-polls every 3 seconds (up to 60 attempts), printing status to stderr and outputting the final result JSON to stdout.
+`--poll` mode auto-polls every 3 seconds (up to 60 attempts), printing status to stderr and outputting the final result JSON to stdout. If a `FINISH` task still has outputs with `moderationStatus: "REVIEWING"`, `--poll` keeps polling until review completes.
+
+- **Task metadata returned by `query_task.py` & `list_tasks.py`:** `credits` (actual credits charged), `failCode` / `failSubCode` / `failMessage` (safe error info on `EXCEPTION` or `TASK_CANCELED`), `createdAt` / `finishedAt` (Unix ms), `requestedDurationSeconds` (video tasks), and per-output `seed`, `width`, `height`, `mimeType`, `moderationStatus` (`PASSED` / `REVIEWING` / `BLOCKED`). When `moderationStatus` is `BLOCKED` or `REVIEWING`, `value` is `""` — never attempt to download empty URLs.
+- **Cancel a queued task (refunds pre-charged credits; idempotent if already canceled):**
+  ```bash
+  cd ~/.claude/skills/tensorart-generate && python3 scripts/cancel_task.py "${TASK_ID}"
+  ```
+- **List recent OpenAPI/Skill tasks (read-only, 0 credits):**
+  ```bash
+  cd ~/.claude/skills/tensorart-generate && python3 scripts/list_tasks.py --limit 20 [--cursor <nextCursor>] [--status FINISH] [--tool-name community_text2image]
+  ```
 
 **Task status reference:**
 

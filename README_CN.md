@@ -16,7 +16,7 @@
 
 | 技能名称 | 说明 |
 |----------|------|
-| **tensorart-generate** | 查询账号剩余积分、查询线上生图/生视频工具、校验并上传图/视/音素材、动态图像/视频询价与确认建单（MiniMax-H3 视频、Qwen-Image 2.1 编辑及社区底模文生图/图生图/多图编辑）、可选采样器/调度器微调、长任务轮询及结果下载 |
+| **tensorart-generate** | 查询账号剩余积分、查询线上生图/生视频工具、校验并上传图/视/音素材、动态图像/视频询价与确认建单（MiniMax-H3 视频含社区底模、Qwen-Image 2.1 编辑及社区底模文生图/图生图/多图编辑含 FLUX.2 Klein、`aspectRatio` 与多图 `count`）、可选采样器/调度器微调、任务取消与历史列表查询、查看真实种子/积分/审核状态、长任务轮询及结果下载 |
 
 ## 支持的能力与模型
 
@@ -26,8 +26,9 @@
 - **文生图：** `Krea 2`（`text2image_krea_2`）、`Qwen-Image 2.1 Turbo`（`text2image_qwen_image_21_turbo`，8 步加速版约 `0.8` 积分）、`Qwen-Image 2.1`、`MiniMax-H3-Image`、`MOSS-Image SFT`、`Nano Banana 2`、`Wan 2.7`、`Z-Image Turbo`、`WAI-Illustrious`、OC 角色与服装设计等。
   - **可选采样器与调度器控制：** 7 个兼容的自托管预设生图工具（`text2image_krea_2`、`text2image_qwen_image_21`、`text2image_qwen_image_21_turbo`、`text2image_moss_image_sft`、`anime_lab_wai_illustrious`、`oc_character_illustration`、`photoreal_studio_z_image`）支持尾部可选 `options` 对象（按家族校验 `sampler`、`scheduler`、`seed`、支持的 `negativePrompt`，以及 `Krea 2` 专属 `modelSamplingShift` 与 `MOSS` 专属 `mossSamplingShift`），不改变积分、保持一步直出。
 - **社区底模通用工具（强制先询价）：**
-  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者推荐默认参数 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler` 与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
-  - **`community_image_edit`：** 按 64 位字符串 `checkpointModelId` 调用支持原生指令编辑的社区底模（`Qwen-Image-2.1` 与 `FLUX.3-Image-Klein` `Distilled` / `Base`），支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 按首图比例折算（或显式 `width`/`height`）、自动继承作者推荐默认参数与 `0–6` 个兼容 LoRA。
+  - **`community_text2image` 与 `community_img2img`：** 按 64 位字符串 `checkpointModelId` 调用任意已发布的社区 Checkpoint（覆盖 `SD 1.5`、`SDXL`、`Illustrious`、`Pony`、`NoobAI`、`KREA_2`、`FLUX.1/2/3`、`Qwen-Image-2.1` 文生图、`MOSS-Image`、`Z-Image`、`Anima` 等），自动按「显式参数 > 作者推荐默认参数 > 家族安全基线」合并默认参数（`defaultsSource`），支持 `0–6` 个同兼容组 LoRA、按家族校验 `sampler`/`scheduler`、预设画幅 `aspectRatio`（`1:1`/`16:9`/`9:16`/`4:3`/`3:4`/`3:2`/`2:3`，图生图另支持 `auto`）或显式 `width`/`height`、单次多图抽卡 `count`（`1–4`，按账号权益与单模型上限校验）与图生图重绘幅度 `denoisingStrength`（`0.1–1.0`，默认 `0.75`）。
+  - **`community_image_edit`：** 按 64 位字符串 `checkpointModelId` 调用支持原生指令编辑的社区底模（`Qwen-Image-2.1`、`FLUX.3-Image-Klein` `Distilled`/`Base` 支持 `1–10` 张有序图，以及 `FLUX.2 Klein` `4B`/`9B` `Distilled`/`Base` 支持 `1–3` 张图），支持 `aspectRatio`（`auto` 或显式比例）、`1MP`/`2MP`/`4MP` 像素预算（或显式 `width`/`height`）、单次多图 `count`（支持家族）、自动继承作者推荐默认参数与 `0–6` 个兼容 LoRA。
+- **任务管控与结果元数据（`query_task.py`、`cancel_task.py`、`list_tasks.py`）：** 查询任务返回实际 `credits`、每张产物的 `seed`/`width`/`height`/`mimeType`/`moderationStatus`（`PASSED`/`REVIEWING`/`BLOCKED`）、安全脱敏的 `failCode`/`failMessage` 与起止时间戳；支持取消排队中任务并退回积分（`cancel_task.py`）与分页查看历史任务（`list_tasks.py`，0 积分）。
 - **图像编辑与工具：**
   - **`image_edit_qwen_image_21` 与 `image_edit_qwen_image_21_turbo`（强制先询价）：** 支持 `1–10` 张有序参考图（`<image1>`..`<imageN>`）、`1MP`/`2MP`/`4MP` 像素预算（按首图比例与 EXIF 方向折算至 32 像素网格）、自定义 `steps`（`1–60`；标准版默认 `25` 步 `euler`/`simple` 约 `3` 积分，Turbo 版默认 `8` 步 `dpmpp_sde_gpu`/`linear_quadratic` 约 `1.2` 积分）、`cfgScale`（`1–4`）、`22` 采样器 × `8` 调度器，以及 `0–6` 个 `Qwen-Image-2.1` LoRA。
   - 风格迁移、角色换装与画质增强等实用工具。
@@ -44,7 +45,7 @@
 
 | 档位 / 清晰度 | 时长 | 采样步数（`steps`） | 采样器 / 调度器 | 说明 |
 |---------------|------|---------------------|-----------------|------|
-| `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 可选 5×4（默认 `res_multistep` / `simple`） | 标准质量档，支持自定义 `steps`、`sampler` 与 `scheduler` |
+| `NORMAL`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | `1–25`（默认 `15`） | 可选 5×4（默认 `res_multistep` / `simple`） | 标准质量档，支持自定义 `steps`、`sampler`、`scheduler` 与社区 `checkpointModelId` |
 | `FAST`（`480p` / `768p`） | `4–15s` 整数（默认 `8s`） | 固定（参考生 `4`，文生/图生 `8`） | 固定配方（省略不传） | 加速档；不可与 `1080p` 同时开启，自定义 `sampler`/`scheduler` 将被接口拒绝 |
 | `PIKA_FLEX`（`480p` / `768p`） | `5–15s` 整数（默认 `8s`） | 固定（`6`） | 固定配方（省略不传） | 不可与 `1080p` 同时开启，自定义 `sampler`/`scheduler` 将被接口拒绝 |
 | `1080p`（仅 `NORMAL`） | `4–15s` 整数（默认 `8s`） | 固定（`10`） | 固定配方（省略不传） | `1080p` 高清输出，自定义 `sampler`/`scheduler` 将被接口拒绝；含参考视频时限 1 段视频 + 最多 1 张图，且不支持参考音频 |
