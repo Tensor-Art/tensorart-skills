@@ -227,8 +227,11 @@ class TestPublicDocsHygiene(unittest.TestCase):
                     self.assertNotRegex(text, r"ak_(?:tusi|tensor|tensorhub)_[A-Za-z0-9_-]{12,}")
                 else:
                     self.assertNotIn(forbidden, text, f"{rel} 不应包含敏感或云厂商字样: {forbidden}")
-        self.assertIn("36 generation tools", (root / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("36 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+        self.assertIn("37 generation tools", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("37 项工具", (root / "README_CN.md").read_text(encoding="utf-8"))
+        self.assertIn("community_inpaint", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("search_models.py", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("get_model_detail.py", (root / "README.md").read_text(encoding="utf-8"))
         self.assertIn("TensorHub", (root / "skills/tensorart-generate/SKILL.md").read_text(encoding="utf-8").splitlines()[2])
 
     def test_docs_cover_h3_sampler_scheduler_and_fixed_recipes(self) -> None:

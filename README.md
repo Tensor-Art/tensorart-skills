@@ -20,14 +20,16 @@ Official AI Agent Skills for [TensorArt](https://tensor.art) / [TensorHub](https
 
 ## Capabilities
 
-The live catalog exposes **36 generation tools** across image generation, image editing, community checkpoint workflows, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
+The live catalog exposes **37 generation tools** across image generation, image editing, mask inpainting, community checkpoint workflows, and video creation (run `list_tools.py` to inspect the latest live schema and costs):
 
+- **Read-Only Model Discovery (`search_models.py`, `get_model_detail.py`, 0 credits):** Search published community Checkpoints, LoRAs, Embeddings, and MiniMax-H3 Hybrid models with site-aware visibility/content-rating filtering; inspect trigger words, author recommended parameters, usable file IDs (`requiresExplicitFileId`), compatible LoRA families, and recommended tools.
 - **Account Balance Check (`check_balance.py`, 0 credits):** Inspect `totalAvailableCredits`, `dailyCredits`, `dailyResetAt`, `purchasedCredits`, and `activityCredits` for the active Access Key's site before launching batches (insufficient balance on task submission returns HTTP `402`).
 - **Text-to-Image:** `Krea 2` (`text2image_krea_2`), `Qwen-Image 2.1 Turbo` (`text2image_qwen_image_21_turbo`, fast 8-step ~0.8 credits), `Qwen-Image 2.1`, `MiniMax-H3-Image`, `MOSS-Image SFT`, `Nano Banana 2`, `Wan 2.7`, `Z-Image Turbo`, `WAI-Illustrious`, OC character / garment design tools, and more.
   - **Optional Sampler & Scheduler Controls:** Seven open preset image tools (`text2image_krea_2`, `text2image_qwen_image_21`, `text2image_qwen_image_21_turbo`, `text2image_moss_image_sft`, `anime_lab_wai_illustrious`, `oc_character_illustration`, `photoreal_studio_z_image`) accept an optional trailing `options` object (`sampler`, `scheduler`, `negativePrompt` where supported, `seed`, plus `modelSamplingShift` on Krea 2 and `mossSamplingShift` on MOSS-Image SFT) with zero extra quote step.
 - **Community Checkpoint Workflows (Quote-Required):**
-  - **`community_text2image` & `community_img2img`:** Run any published community Checkpoint by 64-bit `checkpointModelId` (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with automatic author recommended defaults / family default resolution (`defaultsSource`), `0–6` compatible cross-family LoRAs, family-validated `sampler`/`scheduler`, preset `aspectRatio` (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, plus `auto` on `img2img`) or custom `width`/`height`, batch `count` (`1–4`, subject to account entitlement and single-image model caps), custom `steps`/`cfgScale`, and `denoisingStrength` (`0.1–1.0`, default `0.75`) for image-to-image.
+  - **`community_text2image` & `community_img2img`:** Run any published community Checkpoint by 64-bit `checkpointModelId` (`SD 1.5`, `SDXL`, `Illustrious`, `Pony`, `NoobAI`, `KREA_2`, `FLUX.1/2/3`, `Qwen-Image-2.1` T2I, `MOSS-Image`, `Z-Image`, `Anima`, etc.) with automatic author recommended defaults / family default resolution (`defaultsSource`), `0–6` compatible cross-family LoRAs, family-validated `sampler`/`scheduler`, preset `aspectRatio` (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, plus `auto` on `img2img`) or custom `width`/`height`, batch `count` (`1–4`, subject to account entitlement and single-image model caps), custom `steps`/`cfgScale`, `denoisingStrength` (`0.1–1.0`, default `0.75`) for image-to-image, and **open-source advanced controls** (`clipSkip`, whitelisted `sdVae`, `embeddings`, `hiresFix` on `community_text2image`, `adetailer` up to 2 passes, and `controlnets`).
   - **`community_image_edit`:** Multi-image instruction editing using any published native editing Checkpoint (`Qwen-Image-2.1`, `FLUX.3-Image-Klein` `Distilled`/`Base` with `1–10` ordered images, and `FLUX.2 Klein` `4B`/`9B` `Distilled`/`Base` with `1–3` images) by 64-bit `checkpointModelId`, with `aspectRatio` (`auto` or explicit ratios), `1MP`/`2MP`/`4MP` canvas budgets (or explicit `width`/`height`), batch `count` (`1–4` where supported), author recommended defaults, and `0–6` compatible LoRAs.
+  - **`community_inpaint`:** Mask-guided inpainting using published self-hosted Checkpoints (UNet, `FLUX.1`, `KREA_2`, `MOSS-Image`, and `Qwen-Image-2.1`), exposing real backend-effective `denoisingStrength` and `maskBlur` controls with quote confirmation.
 - **Task Control & Rich Result Metadata (`query_task.py`, `cancel_task.py`, `list_tasks.py`):** Inspect actual `credits`, per-output `seed`/`width`/`height`/`mimeType`/`moderationStatus` (`PASSED`/`REVIEWING`/`BLOCKED`), safe `failCode`/`failMessage`, and `createdAt`/`finishedAt`; cancel queued tasks with automatic credit refund (`cancel_task.py`); and paginate recent OpenAPI/Skill tasks (`list_tasks.py`, 0 credits).
 - **Image Editing & Utilities:**
   - **`image_edit_qwen_image_21` & `image_edit_qwen_image_21_turbo` (Quote-Required):** Multi-image editing with `1–10` ordered images (`<image1>`..`<imageN>`), `1MP`/`2MP`/`4MP` pixel budgets (EXIF-aware aspect ratio snapped to 32px grid), custom `steps` (`1–60`; standard defaults to `25` steps `euler`/`simple` ~3 credits at `1MP`, Turbo defaults to `8` steps `dpmpp_sde_gpu`/`linear_quadratic` ~1.2 credits at `1MP`), `cfgScale` (`1–4`), `22` samplers × `8` schedulers, and `0–6` `Qwen-Image-2.1` LoRAs.
@@ -125,12 +127,16 @@ tensorart-skills/
 │       └── scripts/
 │           ├── _api.py                  # Access Key loading, three-site routing, HTTP helper
 │           ├── check_balance.py         # Query read-only credit balance for the active site
+│           ├── search_models.py         # Search published community models (site-aware, 0 credits)
+│           ├── get_model_detail.py      # Inspect sanitized model metadata, trigger words & files
 │           ├── list_tools.py            # Fetch live available tools and schemas
 │           ├── upload_file.py           # Upload a local file to platform storage
 │           ├── prepare_references.py    # Validate & upload H3 reference media or start/end frames
 │           ├── quote_task.py            # Query read-only credit quote & confirmation token
 │           ├── create_task.py           # Submit a generation task (with optional --confirmed-quote)
 │           ├── query_task.py            # Single query or polling loop for task status
+│           ├── cancel_task.py           # Cancel a queued task and refund credits (idempotent)
+│           ├── list_tasks.py            # Paginate recent OpenAPI/Skill tasks (0 credits)
 │           └── download_result.py       # Download generated images/videos locally
 └── tests/
     └── test_h3_scripts.py               # Unit tests for H3 validation, quoting, and polling scripts
