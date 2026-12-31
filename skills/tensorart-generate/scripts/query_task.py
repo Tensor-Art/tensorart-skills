@@ -54,8 +54,22 @@ def main(argv: list[str] | None = None) -> None:
         for i in range(1, args.max_attempts + 1):
             task = query_once(args.task_id)
             status = task.get("status", "UNKNOWN")
-            print(f"轮询 #{i}: {status}", file=sys.stderr)
-            if status in TERMINAL:
+            outputs = task.get("outputs") or []
+            has_reviewing = status == "FINISH" and any(
+                isinstance(o, dict) and o.get("moderationStatus") == "REVIEWING"
+                for o in outputs
+            )
+            if has_reviewing:
+                print(f"轮询 #{i}: FINISH (等待内容审核完成...)", file=sys.stderr)
+            else:
+                print(f"轮询 #{i}: {status}", file=sys.stderr)
+            if status in TERMINAL and not has_reviewing:
+                if status != "FINISH":
+                    reason = " / ".join(
+                        p for p in (task.get("failCode"), task.get("failMessage")) if p
+                    )
+                    if reason:
+                        print(f"任务终态 ({status}): {reason}", file=sys.stderr)
                 print(json.dumps(task, ensure_ascii=False))
                 sys.exit(0 if status == "FINISH" else 1)
             if i < args.max_attempts:
